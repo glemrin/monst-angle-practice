@@ -3,256 +3,479 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>MONST SHOT LAB</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:12px 12px 28px;background:#101318;color:#fff;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
-h1{text-align:center;font-size:22px}
-.toolbar{display:flex;gap:9px;justify-content:center;align-items:center;flex-wrap:wrap;margin:10px auto}
-button{border:0;border-radius:9px;padding:11px 14px;background:#2878e8;color:white;font-size:14px;font-weight:bold}
-button.secondary{background:#3b4655}
-button.active{background:#e29b20;color:#111}
-select{padding:9px 12px;border-radius:8px;background:#252d38;color:white;border:1px solid #536071}
-#status{text-align:center;color:#a8d9ff;font-size:13px;line-height:1.6;max-width:440px;margin:12px auto;min-height:40px}
-.legend{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;color:#aeb8c5;font-size:11px;margin-bottom:9px}
-.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
-#stage{position:relative;width:100%;max-width:440px;aspect-ratio:707/1536;margin:auto;overflow:hidden;background:#202833;border:1px solid #536071;border-radius:8px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+body{margin:0;padding:12px;background:#111;color:white;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+h1{text-align:center;font-size:22px;margin:4px 0 12px}
+.controls{display:flex;flex-wrap:wrap;gap:9px;align-items:center;justify-content:center;margin-bottom:12px}
+button{padding:10px 13px;border:0;border-radius:8px;background:#2878e8;color:white;font-size:14px}
+button.active{background:#d17b16}
+label{font-size:13px}
+input{font-size:16px}
+input[type=number]{width:65px;padding:7px;border-radius:6px}
+#status{text-align:center;color:#8fc7ff;font-size:13px;margin:10px;min-height:18px}
+#stage{position:relative;width:100%;max-width:440px;aspect-ratio:707/1536;margin:0 auto;overflow:hidden;background:#222;touch-action:pan-y}
 #bg,#canvas{position:absolute;inset:0;width:100%;height:100%}
 #bg{object-fit:fill;pointer-events:none}
 #canvas{pointer-events:none;z-index:1}
-#aimHandle{display:none;position:absolute;z-index:3;width:66px;height:66px;transform:translate(-50%,-50%);border:3px solid #ffe05a;border-radius:50%;background:rgba(255,214,55,.18);box-shadow:0 0 0 4px rgba(255,224,90,.18),0 0 16px rgba(255,220,50,.8);touch-action:none;align-items:center;justify-content:center;color:white;font-size:23px;font-weight:900}
-#aimHandle:after{content:"＋"}
-.panel{max-width:440px;margin:13px auto;padding:12px;background:#202833;border:1px solid #364354;border-radius:10px}
-.panel h2{font-size:14px;margin:0 0 10px}
-.panel p{font-size:12px;color:#aeb8c5;line-height:1.6}
-.readouts{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:10px}
-.readout{background:#202833;border:1px solid #364354;border-radius:9px;padding:8px 12px;text-align:center;min-width:104px}
-.readout small{display:block;color:#aeb8c5;font-size:10px}
-.readout strong{font-size:17px;color:#ffe05a}
+#playArea{position:absolute;z-index:2;background:transparent;touch-action:none}
+#ball{position:absolute;z-index:5;width:36px;height:36px;border-radius:50%;border:3px solid white;background:#ffd52b;box-shadow:0 0 12px #ffb900;transform:translate(-50%,-50%);display:none;touch-action:none}
+#ball:after{content:"";position:absolute;inset:8px;border-radius:50%;background:#fff4a0}
+#ball.movable{display:block;cursor:grab}
+.settings{max-width:440px;margin:14px auto;padding:12px;background:#222;border-radius:10px}
+.note{text-align:center;color:#aaa;font-size:12px;margin:12px 0 20px;line-height:1.7}
 </style>
 </head>
 <body>
+
 <h1>MONST SHOT LAB</h1>
-<div class="toolbar">
-<label>写真を読み込む <input id="file" type="file" accept="image/*"></label>
-<button id="setBall">ボール位置を固定</button>
-<button id="reset" class="secondary">リセット</button>
+
+<div class="controls">
+  <label>写真を読み込む
+    <input id="file" type="file" accept="image/*">
+  </label>
+  <button id="reset">軌道リセット</button>
 </div>
-<div class="toolbar">
-<label for="count">反射回数</label>
-<select id="count"></select>
+
+<div class="controls">
+  <button id="lock">ボール位置固定 OFF</button>
+  <button id="moveBall" disabled>ボールをスワイプ移動</button>
 </div>
-<div id="status">① 写真を読み込み、「ボール位置を固定」を押してキャラの中心をタップ。</div>
-<div class="legend">
-<span><i class="dot" style="background:#ffe05a"></i>発射位置</span>
-<span><i class="dot" style="background:#20e8ff"></i>ショット軌道</span>
-<span><i class="dot" style="background:#ff8c42"></i>反射地点</span>
+
+<div class="controls">
+  <label>反射回数
+    <input id="count" type="number" min="1" max="20" value="3">
+  </label>
 </div>
+
+<div id="status">好きな場所からスワイプしてショット！</div>
+
 <div id="stage">
-<img id="bg" alt="">
-<canvas id="canvas" width="707" height="1536"></canvas>
-<div id="aimHandle"></div>
+  <img id="bg" alt="">
+  <canvas id="canvas" width="707" height="1536"></canvas>
+  <div id="playArea"></div>
+  <div id="ball"></div>
 </div>
-<div class="readouts">
-<div class="readout"><small>ショット角度</small><strong id="angle">--°</strong></div>
-<div class="readout"><small>反射回数</small><strong id="bounceReadout">0 / 3</strong></div>
-<div class="readout"><small>操作</small><strong id="mode">未設定</strong></div>
+
+<div class="settings">
+  <b>操作方法</b>
+  <div style="font-size:13px;line-height:1.9;margin-top:7px">
+    ・固定OFF：好きな場所からスワイプしてショット。<br>
+    ・固定ON：画面をタップして発射位置を決定。<br>
+    ・固定ONでは、黄色いボールをスワイプして位置変更。<br>
+    ・固定位置からショットするときは、壁の内側をスワイプ。<br>
+    ・反射回数は1〜20回で設定できます。
+  </div>
 </div>
-<div class="panel">
-<h2>操作方法</h2>
-<p>① 写真を読み込む → ②「ボール位置を固定」を押してキャラの中心をタップ → ③ 黄色い丸をドラッグして狙う。</p>
-<p>引っ張る距離は強さに影響しません。方向だけで軌道を決めます。反射地点は番号付きで表示します。</p>
+
+<div class="note">
+  壁の位置は固定です。<br>
+  写真の外側は通常どおりスクロールできます。
 </div>
+
 <script>
-'use strict';
 const W=707,H=1536;
-const WALL={left:31,right:678,top:297,bottom:1032};
-const stage=document.getElementById('stage');
-const canvas=document.getElementById('canvas');
-const ctx=canvas.getContext('2d');
-const bg=document.getElementById('bg');
-const handle=document.getElementById('aimHandle');
-const statusEl=document.getElementById('status');
-const countSelect=document.getElementById('count');
-const angleEl=document.getElementById('angle');
-const bounceEl=document.getElementById('bounceReadout');
-const modeEl=document.getElementById('mode');
-for(let i=1;i<=20;i++){
- const o=document.createElement('option');
- o.value=i;o.textContent=i+' 回';
- if(i===3)o.selected=true;
- countSelect.appendChild(o);
+
+const WALL={
+  left:31,
+  right:678,
+  top:297,
+  bottom:1032
+};
+
+const stage=document.getElementById("stage");
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+const playArea=document.getElementById("playArea");
+const ballElement=document.getElementById("ball");
+const statusText=document.getElementById("status");
+const bg=document.getElementById("bg");
+
+let ball={x:354,y:665};
+let hasBallPosition=false;
+let locked=false;
+let placementMode=false;
+let movingBall=false;
+let ballDragging=false;
+let dragging=false;
+let pointerStart=null;
+let shotOrigin=null;
+let current=null;
+let trajectory=[];
+let lastShot=null;
+let imageURL=null;
+
+function getPoint(e){
+  const r=stage.getBoundingClientRect();
+  return {
+    x:(e.clientX-r.left)*W/r.width,
+    y:(e.clientY-r.top)*H/r.height
+  };
 }
-let ball=null,placing=false,dragging=false;
-let trajectory=[],bouncePoints=[],imageURL=null,shotAngle=null;
-function pointFromEvent(e){
- const r=stage.getBoundingClientRect();
- return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};
+
+function insideWall(p){
+  return p.x>=WALL.left&&p.x<=WALL.right&&
+         p.y>=WALL.top&&p.y<=WALL.bottom;
 }
-function setStatus(s){statusEl.textContent=s;}
-function updateHandle(){
- if(!ball){handle.style.display='none';return;}
- handle.style.display='flex';
- handle.style.left=(ball.x/W*100)+'%';
- handle.style.top=(ball.y/H*100)+'%';
+
+function getCount(){
+  let n=Number(document.getElementById("count").value);
+  if(!Number.isFinite(n))n=3;
+  return Math.max(1,Math.min(20,Math.floor(n)));
 }
-function drawArrowHead(a,b){
- const ang=Math.atan2(b.y-a.y,b.x-a.x),size=17;
- ctx.save();ctx.translate(b.x,b.y);ctx.rotate(ang);
- ctx.fillStyle='#20e8ff';ctx.beginPath();
- ctx.moveTo(0,0);ctx.lineTo(-size,-size*.58);
- ctx.lineTo(-size*.65,0);ctx.lineTo(-size,size*.58);
- ctx.closePath();ctx.fill();ctx.restore();
+
+function updateBall(){
+  ballElement.style.left=(ball.x/W*100)+"%";
+  ballElement.style.top=(ball.y/H*100)+"%";
+  ballElement.classList.toggle("movable",locked&&movingBall);
+  ballElement.style.display=(locked||movingBall)?"block":"none";
 }
-function draw(){
- ctx.clearRect(0,0,W,H);
- ctx.save();
- ctx.strokeStyle='rgba(90,255,150,.95)';
- ctx.lineWidth=3;ctx.setLineDash([10,8]);
- ctx.strokeRect(WALL.left,WALL.top,WALL.right-WALL.left,WALL.bottom-WALL.top);
- ctx.restore();
- if(trajectory.length>1){
-  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
-  ctx.strokeStyle='rgba(0,0,0,.72)';ctx.lineWidth=12;
-  ctx.beginPath();ctx.moveTo(trajectory[0].x,trajectory[0].y);
-  for(let i=1;i<trajectory.length;i++)ctx.lineTo(trajectory[i].x,trajectory[i].y);
-  ctx.stroke();
-  ctx.strokeStyle='#20e8ff';ctx.lineWidth=6;
-  ctx.shadowColor='#20e8ff';ctx.shadowBlur=12;
-  ctx.beginPath();ctx.moveTo(trajectory[0].x,trajectory[0].y);
-  for(let i=1;i<trajectory.length;i++)ctx.lineTo(trajectory[i].x,trajectory[i].y);
-  ctx.stroke();ctx.restore();
-  drawArrowHead(trajectory[trajectory.length-2],trajectory[trajectory.length-1]);
-  bouncePoints.forEach((p,i)=>{
-   ctx.save();ctx.fillStyle='#ff8c42';ctx.strokeStyle='#fff';ctx.lineWidth=3;
-   ctx.beginPath();ctx.arc(p.x,p.y,17,0,Math.PI*2);ctx.fill();ctx.stroke();
-   ctx.fillStyle='#171717';ctx.font='bold 18px sans-serif';
-   ctx.textAlign='center';ctx.textBaseline='middle';
-   ctx.fillText(String(i+1),p.x,p.y+1);ctx.restore();
-  });
- }
- if(ball){
-  ctx.save();ctx.strokeStyle='#ffe05a';ctx.lineWidth=4;
-  ctx.fillStyle='rgba(255,224,90,.12)';
-  ctx.beginPath();ctx.arc(ball.x,ball.y,23,0,Math.PI*2);
-  ctx.fill();ctx.stroke();
-  ctx.beginPath();ctx.moveTo(ball.x-31,ball.y);ctx.lineTo(ball.x+31,ball.y);
-  ctx.moveTo(ball.x,ball.y-31);ctx.lineTo(ball.x,ball.y+31);ctx.stroke();
+
+function updatePlayArea(){
+  playArea.style.left=(WALL.left/W*100)+"%";
+  playArea.style.top=(WALL.top/H*100)+"%";
+  playArea.style.width=((WALL.right-WALL.left)/W*100)+"%";
+  playArea.style.height=((WALL.bottom-WALL.top)/H*100)+"%";
+}
+
+function drawWalls(){
+  ctx.save();
+  ctx.strokeStyle="rgba(0,255,120,.9)";
+  ctx.lineWidth=3;
+  ctx.setLineDash([9,7]);
+  ctx.strokeRect(
+    WALL.left,WALL.top,
+    WALL.right-WALL.left,
+    WALL.bottom-WALL.top
+  );
   ctx.restore();
- }
 }
-function castRay(origin,dx,dy,n){
- const mag=Math.hypot(dx,dy);
- if(mag<.0001)return{points:[],bounces:[]};
- let vx=dx/mag,vy=dy/mag,x=origin.x,y=origin.y;
- const points=[{x,y}],hits=[];
- for(let k=0;k<n;k++){
-  const tx=vx>0?(WALL.right-x)/vx:vx<0?(WALL.left-x)/vx:Infinity;
-  const ty=vy>0?(WALL.bottom-y)/vy:vy<0?(WALL.top-y)/vy:Infinity;
-  const t=Math.min(tx,ty);
-  if(!Number.isFinite(t)||t<=.00001)break;
-  x+=vx*t;y+=vy*t;
-  const hitX=Math.abs(tx-t)<1e-5,hitY=Math.abs(ty-t)<1e-5;
-  const p={x,y};points.push(p);hits.push(p);
-  if(hitX)vx=-vx;if(hitY)vy=-vy;
-  x+=vx*.02;y+=vy*.02;
- }
- if(hits.length===n){
-  const tx=vx>0?(WALL.right-x)/vx:vx<0?(WALL.left-x)/vx:Infinity;
-  const ty=vy>0?(WALL.bottom-y)/vy:vy<0?(WALL.top-y)/vy:Infinity;
-  const t=Math.min(tx,ty);
-  if(Number.isFinite(t)&&t>0){
-   const tail=Math.min(62,t);
-   points.push({x:x+vx*tail,y:y+vy*tail});
+
+function drawTrajectory(points){
+  if(!points||points.length<2)return;
+
+  ctx.save();
+  ctx.strokeStyle="#00cfff";
+  ctx.lineWidth=7;
+  ctx.lineCap="round";
+  ctx.lineJoin="round";
+  ctx.shadowColor="#00dfff";
+  ctx.shadowBlur=9;
+
+  ctx.beginPath();
+  ctx.moveTo(points[0].x,points[0].y);
+  for(let i=1;i<points.length;i++){
+    ctx.lineTo(points[i].x,points[i].y);
   }
- }
- return{points,bounces:hits};
+  ctx.stroke();
+  ctx.restore();
+
+  // 小さな反射番号
+  for(let i=1;i<points.length;i++){
+    const p=points[i];
+
+    ctx.save();
+    ctx.fillStyle="#ff8b22";
+    ctx.strokeStyle="white";
+    ctx.lineWidth=1.5;
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,11,0,Math.PI*2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle="white";
+    ctx.font="bold 9px sans-serif";
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    ctx.fillText(String(i),p.x,p.y);
+    ctx.restore();
+  }
+
+  // 進行方向の矢印
+  const a=points[0];
+  const b=points[1];
+  const angle=Math.atan2(b.y-a.y,b.x-a.x);
+  const mx=a.x+(b.x-a.x)*0.55;
+  const my=a.y+(b.y-a.y)*0.55;
+
+  ctx.save();
+  ctx.translate(mx,my);
+  ctx.rotate(angle);
+  ctx.fillStyle="white";
+  ctx.beginPath();
+  ctx.moveTo(12,0);
+  ctx.lineTo(-9,-8);
+  ctx.lineTo(-9,8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
-function makeShot(dx,dy){
- const len=Math.hypot(dx,dy);
- if(len<8){
-  trajectory=[];bouncePoints=[];shotAngle=null;
-  angleEl.textContent='--°';
-  bounceEl.textContent='0 / '+countSelect.value;
-  draw();return;
- }
- const nx=dx/len,ny=dy/len;
- shotAngle=(Math.atan2(-ny,nx)*180/Math.PI+360)%360;
- angleEl.textContent=shotAngle.toFixed(1)+'°';
- const result=castRay(ball,nx,ny,Number(countSelect.value));
- trajectory=result.points;bouncePoints=result.bounces;
- bounceEl.textContent=result.bounces.length+' / '+countSelect.value;
- draw();
+
+function drawAim(){
+  if(!dragging||!shotOrigin||!current)return;
+
+  ctx.save();
+  ctx.strokeStyle="#ffe12d";
+  ctx.lineWidth=4;
+  ctx.setLineDash([10,7]);
+  ctx.beginPath();
+  ctx.moveTo(shotOrigin.x,shotOrigin.y);
+  ctx.lineTo(current.x,current.y);
+  ctx.stroke();
+  ctx.restore();
 }
-function clearShot(){
- trajectory=[];bouncePoints=[];shotAngle=null;
- angleEl.textContent='--°';
- bounceEl.textContent='0 / '+countSelect.value;
- draw();
+
+function render(){
+  ctx.clearRect(0,0,W,H);
+  drawWalls();
+  drawTrajectory(trajectory);
+  drawAim();
 }
-document.getElementById('setBall').addEventListener('click',()=>{
- placing=true;dragging=false;clearShot();
- document.getElementById('setBall').classList.add('active');
- modeEl.textContent='位置登録';
- setStatus('写真のキャラの中心をタップしてください。');
-});
-stage.addEventListener('click',e=>{
- if(!placing)return;
- const p=pointFromEvent(e);
- if(p.x<WALL.left||p.x>WALL.right||p.y<WALL.top||p.y>WALL.bottom){
-  setStatus('緑の枠の内側をタップしてください。');return;
- }
- ball=p;placing=false;
- document.getElementById('setBall').classList.remove('active');
- updateHandle();draw();modeEl.textContent='狙いOK';
- setStatus('位置を固定しました！黄色い丸だけをドラッグして狙ってください。');
-});
-handle.addEventListener('pointerdown',e=>{
- if(!ball||placing)return;
- e.preventDefault();e.stopPropagation();
- dragging=true;handle.setPointerCapture(e.pointerId);
- modeEl.textContent='照準中';
-});
-handle.addEventListener('pointermove',e=>{
- if(!dragging||!ball)return;
- e.preventDefault();e.stopPropagation();
- const p=pointFromEvent(e);
- makeShot(ball.x-p.x,ball.y-p.y);
- setStatus('青い線がショット軌道。オレンジの番号が反射順です。');
-});
-function finishAim(){
- if(!dragging)return;
- dragging=false;modeEl.textContent='軌道表示';
- if(trajectory.length>1)setStatus('軌道を表示中。黄色い丸をもう一度ドラッグすると狙い直せます。');
+
+function calculateTrajectory(origin,dx,dy){
+  const len=Math.hypot(dx,dy);
+  if(len<0.5)return [origin];
+
+  let vx=dx/len;
+  let vy=dy/len;
+  let x=origin.x;
+  let y=origin.y;
+  const maxBounces=getCount();
+  let bounces=0;
+  const points=[{x,y}];
+
+  while(true){
+    let tx=Infinity;
+    let ty=Infinity;
+
+    if(vx>0)tx=(WALL.right-x)/vx;
+    else if(vx<0)tx=(WALL.left-x)/vx;
+
+    if(vy>0)ty=(WALL.bottom-y)/vy;
+    else if(vy<0)ty=(WALL.top-y)/vy;
+
+    const hit=Math.min(tx,ty);
+    if(!Number.isFinite(hit)||hit<0)break;
+
+    x+=vx*hit;
+    y+=vy*hit;
+    points.push({x,y});
+
+    if(bounces>=maxBounces)break;
+
+    if(Math.abs(tx-ty)<0.001){
+      vx=-vx;
+      vy=-vy;
+    }else if(tx<ty){
+      vx=-vx;
+    }else{
+      vy=-vy;
+    }
+
+    bounces++;
+    x+=vx*0.01;
+    y+=vy*0.01;
+
+    if(bounces>=maxBounces)break;
+  }
+
+  return points;
 }
-handle.addEventListener('pointerup',finishAim);
-handle.addEventListener('pointercancel',finishAim);
-countSelect.addEventListener('change',()=>{
- if(trajectory.length>1&&ball){
-  const a=shotAngle*Math.PI/180;
-  makeShot(Math.cos(a),-Math.sin(a));
- }else{
-  bounceEl.textContent='0 / '+countSelect.value;draw();
- }
+
+function updateTrajectory(){
+  if(!lastShot)return;
+  trajectory=calculateTrajectory(
+    lastShot.origin,lastShot.dx,lastShot.dy
+  );
+  render();
+}
+
+function setLocked(value){
+  locked=value;
+  placementMode=false;
+  movingBall=false;
+
+  const lockButton=document.getElementById("lock");
+  const moveButton=document.getElementById("moveBall");
+
+  lockButton.textContent=locked?
+    "ボール位置固定 ON":"ボール位置固定 OFF";
+  lockButton.classList.toggle("active",locked);
+  moveButton.disabled=!locked;
+  moveButton.classList.remove("active");
+  moveButton.textContent="ボールをスワイプ移動";
+
+  if(locked&&!hasBallPosition){
+    placementMode=true;
+    statusText.textContent="写真の中をタップしてボール位置を決めて！";
+  }else if(locked){
+    statusText.textContent="固定位置からショットできます";
+  }else{
+    statusText.textContent="好きな場所からスワイプしてショット！";
+  }
+
+  updateBall();
+}
+
+// 固定ON/OFF
+document.getElementById("lock").addEventListener("click",()=>{
+  setLocked(!locked);
 });
-document.getElementById('reset').addEventListener('click',()=>{
- ball=null;placing=false;dragging=false;clearShot();
- updateHandle();
- document.getElementById('setBall').classList.remove('active');
- modeEl.textContent='未設定';
- setStatus('リセットしました。「ボール位置を固定」を押してください。');
+
+// ボール移動モード
+document.getElementById("moveBall").addEventListener("click",()=>{
+  if(!locked)return;
+
+  movingBall=!movingBall;
+  document.getElementById("moveBall").classList.toggle("active",movingBall);
+  document.getElementById("moveBall").textContent=
+    movingBall?"ボール移動を終了":"ボールをスワイプ移動";
+
+  statusText.textContent=movingBall?
+    "黄色いボールをスワイプして移動！":
+    "固定位置からショットできます";
+
+  updateBall();
 });
-document.getElementById('file').addEventListener('change',e=>{
- const f=e.target.files&&e.target.files[0];if(!f)return;
- if(imageURL)URL.revokeObjectURL(imageURL);
- imageURL=URL.createObjectURL(f);bg.src=imageURL;
- ball=null;placing=false;dragging=false;clearShot();updateHandle();
- modeEl.textContent='未設定';
- document.getElementById('setBall').classList.remove('active');
- setStatus('写真を読み込みました。「ボール位置を固定」を押して中心をタップしてください。');
+
+// 固定位置をタップで設定
+stage.addEventListener("click",e=>{
+  if(!placementMode)return;
+  if(e.target===ballElement)return;
+
+  const p=getPoint(e);
+  ball.x=Math.max(0,Math.min(W,p.x));
+  ball.y=Math.max(0,Math.min(H,p.y));
+  hasBallPosition=true;
+  placementMode=false;
+
+  statusText.textContent="ボール位置を設定しました！";
+  updateBall();
 });
-draw();
+
+// 黄色いボールをスワイプ移動
+ballElement.addEventListener("pointerdown",e=>{
+  if(!locked||!movingBall)return;
+  e.preventDefault();
+  e.stopPropagation();
+  ballDragging=true;
+  ballElement.setPointerCapture(e.pointerId);
+});
+
+ballElement.addEventListener("pointermove",e=>{
+  if(!ballDragging)return;
+  e.preventDefault();
+
+  const p=getPoint(e);
+  ball.x=Math.max(0,Math.min(W,p.x));
+  ball.y=Math.max(0,Math.min(H,p.y));
+  hasBallPosition=true;
+  updateBall();
+});
+
+function finishBallMove(){
+  if(!ballDragging)return;
+  ballDragging=false;
+  statusText.textContent="ボール位置を変更しました";
+}
+ballElement.addEventListener("pointerup",finishBallMove);
+ballElement.addEventListener("pointercancel",finishBallMove);
+
+// ショット開始
+playArea.addEventListener("pointerdown",e=>{
+  if(movingBall||placementMode)return;
+  e.preventDefault();
+
+  const p=getPoint(e);
+  if(!insideWall(p))return;
+
+  pointerStart={...p};
+  shotOrigin=locked?{...ball}:{...p};
+  current=p;
+  dragging=true;
+  trajectory=[];
+  lastShot=null;
+
+  playArea.setPointerCapture(e.pointerId);
+  render();
+});
+
+// スワイプ中
+playArea.addEventListener("pointermove",e=>{
+  if(!dragging)return;
+  e.preventDefault();
+
+  current=getPoint(e);
+
+  const dx=pointerStart.x-current.x;
+  const dy=pointerStart.y-current.y;
+
+  if(Math.hypot(dx,dy)>3){
+    lastShot={
+      origin:{...shotOrigin},
+      dx,dy
+    };
+    trajectory=calculateTrajectory(shotOrigin,dx,dy);
+  }
+
+  const angle=(Math.atan2(-dy,dx)*180/Math.PI+360)%360;
+  statusText.textContent=
+    "角度 "+angle.toFixed(1)+"° / "+getCount()+"反射";
+
+  render();
+});
+
+function finishShot(){
+  if(!dragging)return;
+
+  dragging=false;
+  pointerStart=null;
+  shotOrigin=null;
+  current=null;
+  render();
+
+  statusText.textContent=lastShot?
+    "ショット軌道を表示中":
+    "もう少しスワイプしてください";
+}
+
+playArea.addEventListener("pointerup",finishShot);
+playArea.addEventListener("pointercancel",finishShot);
+
+// 反射回数変更
+document.getElementById("count").addEventListener("change",()=>{
+  document.getElementById("count").value=getCount();
+  updateTrajectory();
+});
+
+// リセット
+document.getElementById("reset").addEventListener("click",()=>{
+  dragging=false;
+  pointerStart=null;
+  shotOrigin=null;
+  current=null;
+  trajectory=[];
+  lastShot=null;
+  render();
+  statusText.textContent="軌道をリセットしました";
+});
+
+// 写真読み込み
+document.getElementById("file").addEventListener("change",e=>{
+  const file=e.target.files[0];
+  if(!file)return;
+
+  if(imageURL)URL.revokeObjectURL(imageURL);
+  imageURL=URL.createObjectURL(file);
+  bg.src=imageURL;
+  statusText.textContent="写真を読み込みました";
+});
+
+updatePlayArea();
+updateBall();
+render();
 </script>
 </body>
 </html>
