@@ -7,6 +7,7 @@
 <title>MONST SHOT LAB</title>
 <style>
 * { box-sizing: border-box; }
+
 body {
   margin: 0;
   padding: 12px;
@@ -14,22 +15,24 @@ body {
   color: white;
   font-family: -apple-system, BlinkMacSystemFont, sans-serif;
 }
+
 h1 {
   text-align: center;
   font-size: 22px;
   margin: 4px 0 12px;
 }
+
 .controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
   justify-content: center;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
-button, input, select {
-  font-size: 15px;
-}
+
+button, input { font-size: 15px; }
+
 button {
   padding: 9px 13px;
   border: 0;
@@ -37,14 +40,15 @@ button {
   background: #2878e8;
   color: white;
 }
-label {
-  font-size: 13px;
-}
-#count {
+
+input[type="number"] {
   width: 65px;
   padding: 7px;
   border-radius: 6px;
 }
+
+label { font-size: 13px; }
+
 #stage {
   position: relative;
   width: 100%;
@@ -53,36 +57,56 @@ label {
   margin: 0 auto;
   overflow: hidden;
   background: #222;
-  touch-action: none;
+  touch-action: pan-y;
 }
+
 #bg, #canvas {
   position: absolute;
   left: 0;
   top: -18px;
   width: 100%;
-  height: calc(100% + 18px);
+  height: 100%;
 }
+
 #bg {
   object-fit: fill;
   pointer-events: none;
+  z-index: 0;
 }
+
 #canvas {
+  pointer-events: none;
+  z-index: 1;
+}
+
+#playArea {
+  position: absolute;
+  left: 0;
+  top: calc((280 - 18) / 1536 * 100%);
+  width: 100%;
+  height: calc((1045 - 280) / 1536 * 100%);
+  z-index: 2;
   touch-action: none;
+  background: transparent;
 }
-.note {
-  text-align: center;
-  color: #aaa;
-  font-size: 12px;
-  margin-top: 10px;
-}
+
 #status {
   text-align: center;
   color: #8fc7ff;
   font-size: 13px;
-  margin: 8px;
+  margin: 10px 0;
+  min-height: 18px;
+}
+
+.note {
+  text-align: center;
+  color: #aaa;
+  font-size: 12px;
+  margin: 12px 0 20px;
 }
 </style>
 </head>
+
 <body>
 
 <h1>MONST SHOT LAB</h1>
@@ -98,29 +122,47 @@ label {
 <div class="controls">
   <label>
     反射回数
-    <input id="count" type="number" min="0" max="20" value="8">
+    <input id="count" type="number" min="0" max="20" value="3">
   </label>
   <button id="walls">壁表示 ON/OFF</button>
 </div>
 
-<div id="status">写真を読み込んで、キャラを引っ張ってください</div>
+<div id="status">
+  プレイ領域内をタッチして引っ張ってください
+</div>
 
 <div id="stage">
   <img id="bg" alt="">
   <canvas id="canvas" width="707" height="1536"></canvas>
+  <div id="playArea"></div>
 </div>
 
 <div class="note">
-  キャラをタッチして、狙いたい方向と逆向きに引っ張ってください。
+  引っ張った方向と逆向きに発射します。<br>
+  引っ張る長さは関係なく、方向で軌道が決まります。
 </div>
 
 <script>
 const W = 707;
 const H = 1536;
 
+// 壁の判定位置
+// スクリーンショットと照合するための仮設定
+const WALL = {
+  left: 42,
+  right: 665,
+  top: 280,
+  bottom: 1045
+};
+
+// 画面の上方向への移動量
+const IMAGE_SHIFT_Y = 18;
+
 const stage = document.getElementById("stage");
 const canvas = document.getElementById("canvas");
+const playArea = document.getElementById("playArea");
 const ctx = canvas.getContext("2d");
+
 const bg = document.getElementById("bg");
 const fileInput = document.getElementById("file");
 const countInput = document.getElementById("count");
@@ -132,39 +174,33 @@ let dragging = false;
 let start = null;
 let current = null;
 let trajectory = [];
-let shot = null;
-
-/*
-  壁判定の仮座標。
-  スクリーンショットのプレイ領域に合わせた基本形。
-  必要に応じてこの数値を調整する。
-*/
-const WALL = {
-  left: 42,
-  right: 665,
-  top: 292,
-  bottom: 1065
-};
-
-function getPoint(e) {
-  const rect = canvas.getBoundingClientRect();
-  return {
-    x: (e.clientX - rect.left) * W / rect.width,
-    y: (e.clientY - rect.top) * H / rect.height
-  };
-}
+let lastShot = null;
 
 function getReflectionCount() {
   let n = Number(countInput.value);
-  if (!Number.isFinite(n)) n = 8;
+
+  if (!Number.isFinite(n)) n = 3;
+
   return Math.max(0, Math.min(20, Math.floor(n)));
+}
+
+// ステージ全体を基準に座標を取得
+function getPoint(e) {
+  const rect = stage.getBoundingClientRect();
+
+  return {
+    x: (e.clientX - rect.left) * W / rect.width,
+    y: (e.clientY - rect.top) * H / rect.height
+       + IMAGE_SHIFT_Y
+  };
 }
 
 function drawWalls() {
   if (!showWalls) return;
 
   ctx.save();
-  ctx.strokeStyle = "rgba(0,255,120,0.85)";
+
+  ctx.strokeStyle = "rgba(0,255,120,0.9)";
   ctx.lineWidth = 3;
   ctx.setLineDash([9, 7]);
 
@@ -182,10 +218,13 @@ function drawTrajectory(points) {
   if (!points || points.length < 2) return;
 
   ctx.save();
+
   ctx.strokeStyle = "#00eaff";
   ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
   ctx.shadowColor = "#00eaff";
-  ctx.shadowBlur = 8;
+  ctx.shadowBlur = 7;
 
   ctx.beginPath();
   ctx.moveTo(points[0].x, points[0].y);
@@ -198,20 +237,22 @@ function drawTrajectory(points) {
   ctx.restore();
 
   ctx.fillStyle = "#fff";
+
   for (const p of points) {
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
     ctx.fill();
   }
 }
 
 function drawAim() {
-  if (!start || !current) return;
+  if (!dragging || !start || !current) return;
 
   ctx.save();
 
   ctx.strokeStyle = "#ffdc35";
   ctx.lineWidth = 3;
+
   ctx.beginPath();
   ctx.moveTo(start.x, start.y);
   ctx.lineTo(current.x, current.y);
@@ -219,7 +260,7 @@ function drawAim() {
 
   ctx.fillStyle = "#ffdc35";
   ctx.beginPath();
-  ctx.arc(start.x, start.y, 9, 0, Math.PI * 2);
+  ctx.arc(start.x, start.y, 8, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.restore();
@@ -229,46 +270,41 @@ function render() {
   ctx.clearRect(0, 0, W, H);
 
   drawWalls();
-
-  if (trajectory.length > 1) {
-    drawTrajectory(trajectory);
-  }
-
-  if (dragging) {
-    drawAim();
-  }
-
-  if (shot) {
-    ctx.fillStyle = "#ff4242";
-    ctx.beginPath();
-    ctx.arc(shot.x, shot.y, 10, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  drawTrajectory(trajectory);
+  drawAim();
 }
 
+// 指定した回数だけ反射する軌道を作る
 function calculateTrajectory(origin, dx, dy) {
   const length = Math.hypot(dx, dy);
-  if (length < 1) return [origin];
 
-  const ux = dx / length;
-  const uy = dy / length;
+  if (length < 0.5) return [origin];
 
-  const maxBounces = getReflectionCount();
-
-  // 引っ張り距離に応じて進行距離を変える
-  const travelDistance = Math.min(length * 8, 5000);
+  let vx = dx / length;
+  let vy = dy / length;
 
   let x = origin.x;
   let y = origin.y;
-  let vx = ux;
-  let vy = uy;
 
-  let remaining = travelDistance;
-  let bounces = 0;
-
+  const maxBounces = getReflectionCount();
   const points = [{ x, y }];
 
-  while (remaining > 0) {
+  let bounces = 0;
+
+  // 反射0回なら長い直線を表示
+  if (maxBounces === 0) {
+    const distance = 5000;
+
+    points.push({
+      x: x + vx * distance,
+      y: y + vy * distance
+    });
+
+    return points;
+  }
+
+  // 指定回数に到達するまで壁との交点を計算
+  while (bounces < maxBounces) {
     let tx = Infinity;
     let ty = Infinity;
 
@@ -284,23 +320,20 @@ function calculateTrajectory(origin, dx, dy) {
       ty = (WALL.top - y) / vy;
     }
 
-    const hit = Math.min(tx, ty);
+    const hitDistance = Math.min(tx, ty);
 
-    if (!Number.isFinite(hit) || hit < 0 || hit > remaining) {
-      x += vx * remaining;
-      y += vy * remaining;
-      points.push({ x, y });
+    if (!Number.isFinite(hitDistance) || hitDistance < 0) {
       break;
     }
 
-    x += vx * hit;
-    y += vy * hit;
-    remaining -= hit;
+    x += vx * hitDistance;
+    y += vy * hitDistance;
 
     points.push({ x, y });
 
-    if (bounces >= maxBounces) break;
+    bounces++;
 
+    // 角に同時に当たった場合は両方反転
     if (Math.abs(tx - ty) < 0.001) {
       vx *= -1;
       vy *= -1;
@@ -310,49 +343,78 @@ function calculateTrajectory(origin, dx, dy) {
       vy *= -1;
     }
 
-    bounces++;
-
-    // 壁に接したまま再判定されるのを防ぐ
-    x += vx * 0.5;
-    y += vy * 0.5;
-    remaining -= 0.5;
+    // 次の計算で同じ壁に連続衝突しないようにする
+    x += vx * 0.01;
+    y += vy * 0.01;
   }
 
   return points;
 }
 
-canvas.addEventListener("pointerdown", e => {
+function updateTrajectory() {
+  if (!lastShot) return;
+
+  trajectory = calculateTrajectory(
+    lastShot.origin,
+    lastShot.dx,
+    lastShot.dy
+  );
+
+  render();
+}
+
+// プレイ領域内だけショット操作を受け付ける
+playArea.addEventListener("pointerdown", e => {
   e.preventDefault();
 
   const p = getPoint(e);
+
+  if (
+    p.x < WALL.left || p.x > WALL.right ||
+    p.y < WALL.top || p.y > WALL.bottom
+  ) {
+    return;
+  }
 
   dragging = true;
   start = p;
   current = p;
   trajectory = [];
-  shot = null;
+  lastShot = null;
 
-  canvas.setPointerCapture(e.pointerId);
+  playArea.setPointerCapture(e.pointerId);
+
   render();
 });
 
-canvas.addEventListener("pointermove", e => {
+playArea.addEventListener("pointermove", e => {
   if (!dragging) return;
 
   e.preventDefault();
+
   current = getPoint(e);
 
   // 引っ張った方向と逆向きに発射
   const dx = start.x - current.x;
   const dy = start.y - current.y;
 
-  trajectory = calculateTrajectory(start, dx, dy);
+  if (Math.hypot(dx, dy) > 2) {
+    lastShot = {
+      origin: { ...start },
+      dx,
+      dy
+    };
+
+    trajectory = calculateTrajectory(
+      start,
+      dx,
+      dy
+    );
+  }
 
   statusText.textContent =
-    "引っ張り距離: " +
-    Math.round(Math.hypot(dx, dy)) +
-    "px / 反射上限: " +
-    getReflectionCount();
+    "設定反射回数: " + getReflectionCount() +
+    "回 / 軌道を計算中";
 
   render();
 });
@@ -362,25 +424,61 @@ function finishDrag() {
 
   dragging = false;
 
-  if (trajectory.length > 1) {
-    shot = { ...start };
-  }
-
   start = null;
   current = null;
+
   render();
 
-  statusText.textContent = "軌道を表示中";
+  if (lastShot) {
+    statusText.textContent =
+      getReflectionCount() + "回反射する軌道を表示中";
+  }
 }
 
-canvas.addEventListener("pointerup", finishDrag);
-canvas.addEventListener("pointercancel", finishDrag);
+playArea.addEventListener("pointerup", finishDrag);
+playArea.addEventListener("pointercancel", finishDrag);
 
+// 反射回数を変更したら即座に再計算
+countInput.addEventListener("change", () => {
+  countInput.value = getReflectionCount();
+  updateTrajectory();
+
+  statusText.textContent =
+    "反射回数を " + getReflectionCount() + "回に設定";
+});
+
+// 壁表示切り替え
+document.getElementById("walls").addEventListener("click", () => {
+  showWalls = !showWalls;
+
+  document.getElementById("walls").textContent =
+    showWalls ? "壁表示 ON/OFF" : "壁表示 OFF";
+
+  render();
+});
+
+// リセット
+document.getElementById("reset").addEventListener("click", () => {
+  dragging = false;
+  start = null;
+  current = null;
+  trajectory = [];
+  lastShot = null;
+
+  statusText.textContent = "リセットしました";
+
+  render();
+});
+
+// 写真読み込み
 fileInput.addEventListener("change", e => {
   const file = e.target.files[0];
+
   if (!file) return;
 
-  if (imageURL) URL.revokeObjectURL(imageURL);
+  if (imageURL) {
+    URL.revokeObjectURL(imageURL);
+  }
 
   imageURL = URL.createObjectURL(file);
   bg.src = imageURL;
@@ -388,37 +486,9 @@ fileInput.addEventListener("change", e => {
   statusText.textContent = "写真を読み込みました";
 });
 
-document.getElementById("reset").addEventListener("click", () => {
-  trajectory = [];
-  shot = null;
-  start = null;
-  current = null;
-  dragging = false;
-  statusText.textContent = "リセットしました";
-  render();
-});
-
-document.getElementById("walls").addEventListener("click", () => {
-  showWalls = !showWalls;
-  document.getElementById("walls").textContent =
-    showWalls ? "壁表示 ON/OFF" : "壁表示 OFF";
-  render();
-});
-
-countInput.addEventListener("change", () => {
-  countInput.value = getReflectionCount();
-  if (start && current) {
-    trajectory = calculateTrajectory(
-      start,
-      start.x - current.x,
-      start.y - current.y
-    );
-  }
-  render();
-});
-
 render();
 </script>
+
 </body>
 </html>
 
