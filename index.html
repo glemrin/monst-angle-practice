@@ -3,39 +3,108 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>MONST SHOT LAB</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;padding:12px;background:#111;color:white;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
-h1{text-align:center;font-size:22px;margin:4px 0 12px}
-.controls{display:flex;flex-wrap:wrap;gap:9px;align-items:center;justify-content:center;margin-bottom:12px}
-button{padding:10px 13px;border:0;border-radius:8px;background:#2878e8;color:white;font-size:14px}
-button.active{background:#d17b16}
-input{font-size:15px}
-input[type=number]{width:65px;padding:7px;border-radius:6px}
-label{font-size:13px}
-#status{text-align:center;color:#8fc7ff;font-size:13px;margin:10px;min-height:18px}
-#stage{position:relative;width:100%;max-width:440px;aspect-ratio:707/1536;margin:0 auto;overflow:hidden;background:#222;touch-action:pan-y}
-#bg,#canvas{position:absolute;inset:0;width:100%;height:100%}
-#bg{object-fit:fill;pointer-events:none}
-#canvas{pointer-events:none;z-index:1}
-#playArea{position:absolute;z-index:2;background:transparent;touch-action:none}
-#handles{position:absolute;inset:0;z-index:5;pointer-events:none}
-.handle{position:absolute;background:rgba(0,255,120,.18);border:2px solid #00ff78;pointer-events:none;display:none;touch-action:none}
-#handles.enabled{pointer-events:auto}
-#handles.enabled .handle{display:flex;align-items:center;justify-content:center;pointer-events:auto}
-.handle span{background:#063d24;color:white;border:1px solid #00ff78;border-radius:6px;padding:3px 6px;font-size:12px;white-space:nowrap;pointer-events:none}
-#topHandle,#bottomHandle{height:34px;left:0;width:100%;transform:translateY(-50%)}
-#leftHandle,#rightHandle{width:34px;top:0;height:100%;transform:translateX(-50%);writing-mode:vertical-rl}
-#bottomHandle{transform:translateY(-50%)}
-#rightHandle{transform:translateX(-50%)}
-.settings{max-width:440px;margin:14px auto;padding:12px;background:#222;border-radius:10px}
-.settings h2{font-size:15px;margin:0 0 10px}
-.wall-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.wall-grid label{display:flex;justify-content:space-between;align-items:center}
-#coords{width:100%;min-height:65px;margin-top:10px;background:#111;color:#aaffc9;border:1px solid #555;border-radius:6px;padding:8px;font-size:12px}
-.note{text-align:center;color:#aaa;font-size:12px;margin:12px 0 20px}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 12px;
+  background: #111;
+  color: white;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+h1 {
+  text-align: center;
+  font-size: 22px;
+  margin: 4px 0 12px;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+button, input { font-size: 15px; }
+button {
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #2878e8;
+  color: white;
+}
+label { font-size: 13px; }
+#count {
+  width: 58px;
+  padding: 7px;
+  border-radius: 6px;
+}
+#maxPull {
+  width: 115px;
+  vertical-align: middle;
+}
+#stage {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  aspect-ratio: 707 / 1536;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #222;
+  touch-action: none;
+}
+#bg, #canvas {
+  position: absolute;
+  left: 0;
+  top: -18px;
+  width: 100%;
+  height: calc(100% + 18px);
+}
+#bg {
+  object-fit: fill;
+  pointer-events: none;
+}
+#canvas { touch-action: none; }
+#status {
+  text-align: center;
+  color: #8fc7ff;
+  font-size: 13px;
+  margin: 8px;
+  min-height: 20px;
+}
+#powerWrap {
+  width: min(440px, 100%);
+  margin: 8px auto 12px;
+}
+#powerLabel {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #ccc;
+  margin-bottom: 5px;
+}
+#powerBar {
+  height: 9px;
+  background: #333;
+  border-radius: 10px;
+  overflow: hidden;
+}
+#powerFill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #20d5ff, #ffe044, #ff6844);
+  border-radius: 10px;
+  transition: width .04s linear;
+}
+.note {
+  text-align: center;
+  color: #aaa;
+  font-size: 12px;
+  line-height: 1.6;
+  margin-top: 10px;
+}
 </style>
 </head>
 <body>
@@ -43,423 +112,407 @@ label{font-size:13px}
 <h1>MONST SHOT LAB</h1>
 
 <div class="controls">
-  <label>写真を読み込む
+  <label>
+    写真を読み込む
     <input id="file" type="file" accept="image/*">
   </label>
-  <button id="reset">軌道リセット</button>
+  <button id="reset">リセット</button>
 </div>
 
 <div class="controls">
-  <label>反射回数
-    <input id="count" type="number" min="0" max="20" value="3">
+  <label>
+    反射回数
+    <input id="count" type="number" min="0" max="20" value="8">
   </label>
-  <button id="toggleAdjust">壁を手動調整 OFF</button>
+  <button id="walls">壁表示 ON/OFF</button>
 </div>
 
-<div id="status">プレイ領域を引っ張ってください</div>
+<div class="controls">
+  <label>
+    最大引っ張り距離
+    <input id="maxPull" type="range" min="100" max="400" step="10" value="220">
+    <span id="maxPullValue">220</span>
+  </label>
+</div>
+
+<div id="status">写真を読み込んで、キャラの位置から逆方向に引っ張ってください</div>
+
+<div id="powerWrap">
+  <div id="powerLabel">
+    <span>ショットの強さ</span>
+    <span id="powerText">0%</span>
+  </div>
+  <div id="powerBar"><div id="powerFill"></div></div>
+</div>
 
 <div id="stage">
   <img id="bg" alt="">
   <canvas id="canvas" width="707" height="1536"></canvas>
-  <div id="playArea"></div>
-  <div id="handles">
-    <div class="handle" id="topHandle"><span>上壁 ↕</span></div>
-    <div class="handle" id="bottomHandle"><span>下壁 ↕</span></div>
-    <div class="handle" id="leftHandle"><span>左壁 ↔</span></div>
-    <div class="handle" id="rightHandle"><span>右壁 ↔</span></div>
-  </div>
-</div>
-
-<div class="settings">
-  <h2>壁の座標（ピクセル）</h2>
-  <div class="wall-grid">
-    <label>左壁 <input id="left" type="number" value="35"></label>
-    <label>右壁 <input id="right" type="number" value="672"></label>
-    <label>上壁 <input id="top" type="number" value="297"></label>
-    <label>下壁 <input id="bottom" type="number" value="1045"></label>
-  </div>
-  <button id="copy" style="width:100%;margin-top:12px">座標をコピー</button>
-  <textarea id="coords" readonly placeholder="調整した座標がここに表示されます"></textarea>
-  <div class="note">
-    壁を指で動かすか、数値を直接入力できます。<br>
-    コピーした座標は別の場所に保存しておいてください。
-  </div>
 </div>
 
 <div class="note">
-  壁の調整中はショット操作が無効になります。<br>
-  調整をOFFにすると、通常のショット練習に戻ります。
+  キャラの位置をタッチして、狙いたい方向と逆向きに引っ張ります。<br>
+  引っ張る距離でショットの強さが変わります。<br>
+  指を離すと軌道が確定します。
 </div>
 
 <script>
-const W=707,H=1536;
-const stage=document.getElementById("stage");
-const canvas=document.getElementById("canvas");
-const ctx=canvas.getContext("2d");
-const playArea=document.getElementById("playArea");
-const handles=document.getElementById("handles");
-const statusText=document.getElementById("status");
-const bg=document.getElementById("bg");
+const W = 707;
+const H = 1536;
 
-const wallInputs={
-  left:document.getElementById("left"),
-  right:document.getElementById("right"),
-  top:document.getElementById("top"),
-  bottom:document.getElementById("bottom")
+const stage = document.getElementById("stage");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const bg = document.getElementById("bg");
+const fileInput = document.getElementById("file");
+const countInput = document.getElementById("count");
+const statusText = document.getElementById("status");
+const maxPullInput = document.getElementById("maxPull");
+const powerFill = document.getElementById("powerFill");
+const powerText = document.getElementById("powerText");
+
+let imageURL = null;
+let showWalls = true;
+let dragging = false;
+let start = null;
+let current = null;
+let trajectory = [];
+let shot = null;
+let power = 0;
+
+/* 調整済みの壁座標 */
+const WALL = {
+  left: 31,
+  right: 678,
+  top: 297,
+  bottom: 1032
 };
 
-const handleElements={
-  top:document.getElementById("topHandle"),
-  bottom:document.getElementById("bottomHandle"),
-  left:document.getElementById("leftHandle"),
-  right:document.getElementById("rightHandle")
-};
+function getMaxPull() {
+  return Number(maxPullInput.value) || 220;
+}
 
-let showWalls=true;
-let adjustMode=false;
-let dragging=false;
-let start=null;
-let current=null;
-let trajectory=[];
-let lastShot=null;
-let activeWall=null;
-let imageURL=null;
-
-function getWall(){
+function getPoint(e) {
+  const rect = canvas.getBoundingClientRect();
   return {
-    left:Number(wallInputs.left.value),
-    right:Number(wallInputs.right.value),
-    top:Number(wallInputs.top.value),
-    bottom:Number(wallInputs.bottom.value)
+    x: (e.clientX - rect.left) * W / rect.width,
+    y: (e.clientY - rect.top) * H / rect.height
   };
 }
 
-function validWall(w){
-  return Number.isFinite(w.left)&&Number.isFinite(w.right)&&
-    Number.isFinite(w.top)&&Number.isFinite(w.bottom)&&
-    w.left>=0&&w.right<=W&&w.top>=0&&w.bottom<=H&&
-    w.left<w.right&&w.top<w.bottom;
+function getReflectionCount() {
+  let n = Number(countInput.value);
+  if (!Number.isFinite(n)) n = 8;
+  return Math.max(0, Math.min(20, Math.floor(n)));
 }
 
-function getCount(){
-  let n=Number(document.getElementById("count").value);
-  if(!Number.isFinite(n))n=3;
-  return Math.max(0,Math.min(20,Math.floor(n)));
-}
+function getPullVector() {
+  if (!start || !current) return { dx: 0, dy: 0, length: 0 };
 
-function getPoint(e){
-  const r=stage.getBoundingClientRect();
-  return {
-    x:(e.clientX-r.left)*W/r.width,
-    y:(e.clientY-r.top)*H/r.height
-  };
-}
+  let dx = start.x - current.x;
+  let dy = start.y - current.y;
+  let length = Math.hypot(dx, dy);
+  const max = getMaxPull();
 
-function updateUI(){
-  const w=getWall();
-  if(!validWall(w)){
-    statusText.textContent="壁の座標が不正です";
-    return false;
+  if (length > max) {
+    dx = dx / length * max;
+    dy = dy / length * max;
+    length = max;
   }
 
-  playArea.style.left=(w.left/W*100)+"%";
-  playArea.style.top=(w.top/H*100)+"%";
-  playArea.style.width=((w.right-w.left)/W*100)+"%";
-  playArea.style.height=((w.bottom-w.top)/H*100)+"%";
-
-  handleElements.top.style.top=(w.top/H*100)+"%";
-  handleElements.bottom.style.top=(w.bottom/H*100)+"%";
-  handleElements.left.style.left=(w.left/W*100)+"%";
-  handleElements.right.style.left=(w.right/W*100)+"%";
-
-  return true;
+  return { dx, dy, length };
 }
 
-function drawWalls(){
-  if(!showWalls)return;
-  const w=getWall();
-  if(!validWall(w))return;
+function updatePower() {
+  power = start && current
+    ? Math.min(100, getPullVector().length / getMaxPull() * 100)
+    : 0;
+
+  powerFill.style.width = power + "%";
+  powerText.textContent = Math.round(power) + "%";
+}
+
+function drawWalls() {
+  if (!showWalls) return;
 
   ctx.save();
-  ctx.strokeStyle=adjustMode?"#00ff78":"rgba(0,255,120,.9)";
-  ctx.lineWidth=adjustMode?4:3;
-  ctx.setLineDash(adjustMode?[]:[9,7]);
-  ctx.strokeRect(w.left,w.top,w.right-w.left,w.bottom-w.top);
+  ctx.strokeStyle = "rgba(0,255,120,0.85)";
+  ctx.lineWidth = 3;
+  ctx.setLineDash([9, 7]);
+
+  ctx.strokeRect(
+    WALL.left,
+    WALL.top,
+    WALL.right - WALL.left,
+    WALL.bottom - WALL.top
+  );
   ctx.restore();
 }
 
-function drawTrajectory(points){
-  if(!points||points.length<2)return;
+function drawTrajectory(points) {
+  if (!points || points.length < 2) return;
+
   ctx.save();
-  ctx.strokeStyle="#00eaff";
-  ctx.lineWidth=4;
-  ctx.lineCap="round";
-  ctx.lineJoin="round";
-  ctx.shadowColor="#00eaff";
-  ctx.shadowBlur=7;
+  ctx.strokeStyle = "#00eaff";
+  ctx.lineWidth = 4;
+  ctx.shadowColor = "#00eaff";
+  ctx.shadowBlur = 8;
+
   ctx.beginPath();
-  ctx.moveTo(points[0].x,points[0].y);
-  for(let i=1;i<points.length;i++)ctx.lineTo(points[i].x,points[i].y);
+  ctx.moveTo(points[0].x, points[0].y);
+
+  for (let i = 1; i < points.length; i++) {
+    ctx.lineTo(points[i].x, points[i].y);
+  }
+
   ctx.stroke();
   ctx.restore();
 
-  ctx.fillStyle="white";
-  for(const p of points){
+  ctx.fillStyle = "#fff";
+  for (const p of points) {
     ctx.beginPath();
-    ctx.arc(p.x,p.y,3,0,Math.PI*2);
+    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
     ctx.fill();
   }
 }
 
-function drawAim(){
-  if(!dragging||!start||!current)return;
+function drawAim() {
+  if (!start || !current) return;
+
+  const v = getPullVector();
+  const handle = {
+    x: start.x - v.dx,
+    y: start.y - v.dy
+  };
+
   ctx.save();
-  ctx.strokeStyle="#ffdc35";
-  ctx.lineWidth=3;
+
+  /* 引っ張り線 */
+  ctx.strokeStyle = "#ffdc35";
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(start.x,start.y);
-  ctx.lineTo(current.x,current.y);
+  ctx.moveTo(start.x, start.y);
+  ctx.lineTo(handle.x, handle.y);
   ctx.stroke();
+
+  /* スタート地点 */
+  ctx.fillStyle = "#ffdc35";
+  ctx.beginPath();
+  ctx.arc(start.x, start.y, 11, 0, Math.PI * 2);
+  ctx.fill();
+
+  /* 指の位置 */
+  ctx.fillStyle = "rgba(255,220,53,0.35)";
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(handle.x, handle.y, 17, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
   ctx.restore();
 }
 
-function render(){
-  ctx.clearRect(0,0,W,H);
+function render() {
+  ctx.clearRect(0, 0, W, H);
   drawWalls();
-  drawTrajectory(trajectory);
-  drawAim();
+
+  if (trajectory.length > 1) {
+    drawTrajectory(trajectory);
+  }
+
+  if (dragging) {
+    drawAim();
+  }
+
+  if (shot) {
+    ctx.fillStyle = "#ff4242";
+    ctx.beginPath();
+    ctx.arc(shot.x, shot.y, 10, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
-function calculateTrajectory(origin,dx,dy){
-  const w=getWall();
-  if(!validWall(w))return [];
+function calculateTrajectory(origin, dx, dy) {
+  const length = Math.hypot(dx, dy);
+  if (length < 2) return [origin];
 
-  const len=Math.hypot(dx,dy);
-  if(len<0.5)return [origin];
+  const ux = dx / length;
+  const uy = dy / length;
+  const maxBounces = getReflectionCount();
 
-  let vx=dx/len,vy=dy/len;
-  let x=origin.x,y=origin.y;
-  const maxBounces=getCount();
-  let bounces=0;
-  const points=[{x,y}];
+  /* 引っ張り距離をショットの進行距離に変換 */
+  const strength = Math.min(1, length / getMaxPull());
+  const travelDistance = strength * 5000;
 
-  while(true){
-    let tx=Infinity,ty=Infinity;
+  let x = origin.x;
+  let y = origin.y;
+  let vx = ux;
+  let vy = uy;
+  let remaining = travelDistance;
+  let bounces = 0;
 
-    if(vx>0)tx=(w.right-x)/vx;
-    else if(vx<0)tx=(w.left-x)/vx;
+  const points = [{ x, y }];
 
-    if(vy>0)ty=(w.bottom-y)/vy;
-    else if(vy<0)ty=(w.top-y)/vy;
+  while (remaining > 0) {
+    let tx = Infinity;
+    let ty = Infinity;
 
-    const hit=Math.min(tx,ty);
-    if(!Number.isFinite(hit)||hit<0)break;
+    if (vx > 0) {
+      tx = (WALL.right - x) / vx;
+    } else if (vx < 0) {
+      tx = (WALL.left - x) / vx;
+    }
 
-    x+=vx*hit;
-    y+=vy*hit;
-    points.push({x,y});
+    if (vy > 0) {
+      ty = (WALL.bottom - y) / vy;
+    } else if (vy < 0) {
+      ty = (WALL.top - y) / vy;
+    }
 
-    if(bounces>=maxBounces)break;
+    const hit = Math.min(tx, ty);
 
-    if(Math.abs(tx-ty)<0.001){
-      vx=-vx;vy=-vy;
-    }else if(tx<ty){
-      vx=-vx;
-    }else{
-      vy=-vy;
+    if (!Number.isFinite(hit) || hit < 0 || hit > remaining) {
+      x += vx * remaining;
+      y += vy * remaining;
+      points.push({ x, y });
+      break;
+    }
+
+    x += vx * hit;
+    y += vy * hit;
+    remaining -= hit;
+    points.push({ x, y });
+
+    if (bounces >= maxBounces) break;
+
+    if (Math.abs(tx - ty) < 0.001) {
+      vx *= -1;
+      vy *= -1;
+    } else if (tx < ty) {
+      vx *= -1;
+    } else {
+      vy *= -1;
     }
 
     bounces++;
-    x+=vx*0.01;
-    y+=vy*0.01;
 
-    if(bounces>=maxBounces)break;
+    x += vx * 0.5;
+    y += vy * 0.5;
+    remaining -= 0.5;
   }
+
   return points;
 }
 
-function updateTrajectory(){
-  if(!lastShot)return;
-  trajectory=calculateTrajectory(lastShot.origin,lastShot.dx,lastShot.dy);
+function updateAim() {
+  if (!dragging || !start || !current) return;
+
+  const v = getPullVector();
+  trajectory = calculateTrajectory(start, v.dx, v.dy);
+  updatePower();
+
+  statusText.textContent =
+    "ショットの強さ: " + Math.round(power) +
+    "% / 反射上限: " + getReflectionCount();
+
   render();
 }
 
-function setWallValue(side,value){
-  const w=getWall();
-  const v=Math.round(value);
-
-  if(side==="left"&&v>=0&&v<w.right-10)wallInputs.left.value=v;
-  if(side==="right"&&v<=W&&v>w.left+10)wallInputs.right.value=v;
-  if(side==="top"&&v>=0&&v<w.bottom-10)wallInputs.top.value=v;
-  if(side==="bottom"&&v<=H&&v>w.top+10)wallInputs.bottom.value=v;
-
-  if(updateUI()){
-    updateTrajectory();
-    render();
-  }
-}
-
-// 壁ハンドルのドラッグ
-Object.entries(handleElements).forEach(([side,element])=>{
-  element.addEventListener("pointerdown",e=>{
-    if(!adjustMode)return;
-    e.preventDefault();
-    e.stopPropagation();
-    activeWall=side;
-    element.setPointerCapture(e.pointerId);
-    statusText.textContent=side+"壁を調整中";
-  });
-
-  element.addEventListener("pointermove",e=>{
-    if(!adjustMode||activeWall!==side)return;
-    e.preventDefault();
-    const p=getPoint(e);
-    setWallValue(side,side==="left"||side==="right"?p.x:p.y);
-    statusText.textContent=side+"壁: "+wallInputs[side].value+" px";
-  });
-
-  function end(){
-    if(activeWall===side){
-      activeWall=null;
-      statusText.textContent="壁の位置を更新しました";
-    }
-  }
-
-  element.addEventListener("pointerup",end);
-  element.addEventListener("pointercancel",end);
-});
-
-// 調整モード切り替え
-document.getElementById("toggleAdjust").addEventListener("click",()=>{
-  adjustMode=!adjustMode;
-  handles.classList.toggle("enabled",adjustMode);
-  document.getElementById("toggleAdjust").classList.toggle("active",adjustMode);
-  document.getElementById("toggleAdjust").textContent=
-    adjustMode?"壁を手動調整 ON":"壁を手動調整 OFF";
-
-  dragging=false;
-  start=null;
-  current=null;
-  render();
-
-  statusText.textContent=adjustMode?
-    "緑の壁を指で動かしてください":
-    "ショット練習モード";
-});
-
-// ショット操作
-playArea.addEventListener("pointerdown",e=>{
-  if(adjustMode)return;
+canvas.addEventListener("pointerdown", e => {
   e.preventDefault();
 
-  const p=getPoint(e);
-  const w=getWall();
+  const p = getPoint(e);
 
-  if(p.x<w.left||p.x>w.right||p.y<w.top||p.y>w.bottom)return;
+  dragging = true;
+  start = p;
+  current = p;
+  trajectory = [];
+  shot = null;
+  power = 0;
 
-  dragging=true;
-  start=p;
-  current=p;
-  trajectory=[];
-  lastShot=null;
-  playArea.setPointerCapture(e.pointerId);
+  canvas.setPointerCapture(e.pointerId);
+  updatePower();
   render();
+
+  statusText.textContent = "指を逆方向に引っ張ってください";
 });
 
-playArea.addEventListener("pointermove",e=>{
-  if(!dragging||adjustMode)return;
+canvas.addEventListener("pointermove", e => {
+  if (!dragging) return;
   e.preventDefault();
 
-  current=getPoint(e);
-  const dx=start.x-current.x;
-  const dy=start.y-current.y;
-
-  if(Math.hypot(dx,dy)>2){
-    lastShot={origin:{...start},dx,dy};
-    trajectory=calculateTrajectory(start,dx,dy);
-  }
-
-  statusText.textContent="設定反射回数: "+getCount()+"回";
-  render();
+  current = getPoint(e);
+  updateAim();
 });
 
-function finishDrag(){
-  if(!dragging)return;
-  dragging=false;
-  start=null;
-  current=null;
+function finishDrag() {
+  if (!dragging) return;
+
+  dragging = false;
+
+  if (trajectory.length > 1 && power > 0) {
+    shot = { ...start };
+    statusText.textContent =
+      "軌道を表示中（強さ " + Math.round(power) + "%）";
+  } else {
+    trajectory = [];
+    statusText.textContent = "引っ張り距離が短すぎます";
+  }
+
+  start = null;
+  current = null;
+  updatePower();
   render();
-  statusText.textContent=lastShot?
-    getCount()+"回反射する軌道を表示中":"ショットを引っ張ってください";
 }
 
-playArea.addEventListener("pointerup",finishDrag);
-playArea.addEventListener("pointercancel",finishDrag);
+canvas.addEventListener("pointerup", finishDrag);
+canvas.addEventListener("pointercancel", finishDrag);
 
-// 数値入力でも調整可能
-Object.values(wallInputs).forEach(input=>{
-  input.addEventListener("change",()=>{
-    if(updateUI()){
-      updateTrajectory();
-      statusText.textContent="壁判定を更新しました";
-    }
-  });
+fileInput.addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  if (imageURL) URL.revokeObjectURL(imageURL);
+
+  imageURL = URL.createObjectURL(file);
+  bg.src = imageURL;
+  statusText.textContent = "写真を読み込みました";
 });
 
-document.getElementById("count").addEventListener("change",()=>{
-  document.getElementById("count").value=getCount();
-  updateTrajectory();
-});
-
-// 座標コピー
-document.getElementById("copy").addEventListener("click",async()=>{
-  const w=getWall();
-  if(!validWall(w)){
-    statusText.textContent="座標が不正です";
-    return;
-  }
-
-  const code=
-`const WALL = {
-  left: ${w.left},
-  right: ${w.right},
-  top: ${w.top},
-  bottom: ${w.bottom}
-};`;
-
-  document.getElementById("coords").value=code;
-
-  try{
-    await navigator.clipboard.writeText(code);
-    statusText.textContent="座標をコピーしました！";
-  }catch(e){
-    statusText.textContent="下の座標欄を長押ししてコピーしてください";
-  }
-});
-
-// 軌道リセット
-document.getElementById("reset").addEventListener("click",()=>{
-  dragging=false;
-  start=null;
-  current=null;
-  trajectory=[];
-  lastShot=null;
+document.getElementById("reset").addEventListener("click", () => {
+  trajectory = [];
+  shot = null;
+  start = null;
+  current = null;
+  dragging = false;
+  updatePower();
+  statusText.textContent = "リセットしました";
   render();
-  statusText.textContent="軌道をリセットしました";
 });
 
-// 背景画像読み込み
-document.getElementById("file").addEventListener("change",e=>{
-  const file=e.target.files[0];
-  if(!file)return;
-  if(imageURL)URL.revokeObjectURL(imageURL);
-  imageURL=URL.createObjectURL(file);
-  bg.src=imageURL;
-  statusText.textContent="写真を読み込みました";
+document.getElementById("walls").addEventListener("click", () => {
+  showWalls = !showWalls;
+  document.getElementById("walls").textContent =
+    showWalls ? "壁表示 ON/OFF" : "壁表示 OFF";
+  render();
 });
 
-updateUI();
+countInput.addEventListener("change", () => {
+  countInput.value = getReflectionCount();
+  if (dragging) updateAim();
+  render();
+});
+
+maxPullInput.addEventListener("input", () => {
+  document.getElementById("maxPullValue").textContent =
+    maxPullInput.value;
+
+  if (dragging) updateAim();
+});
+
 render();
 </script>
 </body>
 </html>
+
