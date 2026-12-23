@@ -1,687 +1,96 @@
 <!DOCTYPE html>
-
 <html lang="ja">
-
 <head>
-
 <meta charset="UTF-8">
-
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>MONST SHOT LAB</title>
-
 <style>
-
 *{box-sizing:border-box}
-
-html,body{margin:0;width:100%;height:100%;background:#10131b;color:#fff;font-family:-apple-system,BlinkMacSystemFont,sans-serif;overflow:hidden}
-
-header{height:54px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;background:#191e2b;font-weight:800;letter-spacing:1px}
-
-main{height:calc(100dvh - 54px);display:flex;flex-direction:column}
-
-#stageWrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#090b10;overflow:hidden;touch-action:none}
-
-canvas{display:block;max-width:100%;max-height:100%;touch-action:none}
-
-#tools{padding:10px 12px calc(12px + env(safe-area-inset-bottom));background:#191e2b;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-
-button,.fileLabel{border:0;border-radius:10px;padding:12px 5px;background:#30394d;color:white;font-size:13px;font-weight:700;text-align:center}
-
-button:active,.fileLabel:active{background:#52688f}
-
-input[type=file]{display:none}
-
-#status{font-size:11px;color:#b9c4d8;padding:5px 12px;background:#191e2b}
-
-#wallPanel{display:none;position:absolute;inset:60px 12px auto;background:#222a3b;padding:12px;border-radius:12px;z-index:5;box-shadow:0 8px 30px #0009}
-
-#wallPanel input{width:65px;background:#111827;color:white;border:1px solid #59657a;border-radius:6px;padding:7px}
-
-#wallPanel button{margin:4px}
-
-.small{font-size:11px;color:#bac5d8}
-
+body{margin:0;background:#10131b;color:white;font-family:sans-serif;text-align:center}
+header{padding:12px;font-size:22px;font-weight:bold;background:#202738}
+.controls{padding:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+button,.file{background:#34445f;color:white;border:0;border-radius:8px;padding:10px 13px;font-size:14px}
+input{max-width:100%}
+#stage{position:relative;margin:auto;width:min(100vw,460px);aspect-ratio:707/1536;background:#222;overflow:hidden}
+#bg{position:absolute;width:100%;height:100%;inset:0;object-fit:fill}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.info{padding:10px;font-size:14px;color:#cbd5e1}
 </style>
-
 </head>
-
 <body>
-
-<header><span>MONST SHOT LAB</span><span id="mode">SHOT MODE</span></header>
-
-<main>
-
-<div id="stageWrap"><canvas id="stage"></canvas></div>
-
-<div id="status">スクショを読み込んで練習を開始</div>
-
-<div id="tools">
-
-<label class="fileLabel">画像を読み込む<input id="imageInput" type="file" accept="image/*"></label>
-
-<button id="wallBtn">壁を追加</button>
-
-<button id="editBtn">壁を編集</button>
-
-<button id="clearBtn">壁を全消去</button>
-
-<button id="resetBtn">軌道を消去</button>
-
-<button id="helpBtn">操作説明</button>
-
+<header>MONST SHOT LAB</header>
+<div class="controls">
+<label class="file">画像を読み込む<input id="image" type="file" accept="image/*" hidden></label>
+<button id="clear">リセット</button>
+<button id="wall">壁を設定</button>
+<button id="shot">ショット練習</button>
 </div>
-
-</main>
-
-<div id="wallPanel">
-
-<b>選択中の壁</b>
-
-<p class="small">数値は読み込んだ画像のピクセル座標です。</p>
-
-<label>左 <input id="wx" type="number"></label>
-
-<label>上 <input id="wy" type="number"></label>
-
-<label>幅 <input id="ww" type="number"></label>
-
-<label>高さ <input id="wh" type="number"></label>
-
-<p class="small">当たり判定の内側補正（画像ピクセル）</p>
-
-<label>左 <input id="hl" type="number" value="0"></label>
-
-<label>右 <input id="hr" type="number" value="0"></label>
-
-<label>上 <input id="ht" type="number" value="0"></label>
-
-<label>下 <input id="hb" type="number" value="0"></label>
-
-<button id="saveWall">変更を保存</button>
-
-<button id="deleteWall">この壁を削除</button>
-
-<button id="closePanel">閉じる</button>
-
+<div id="stage">
+<img id="bg">
+<canvas id="canvas" width="707" height="1536"></canvas>
 </div>
-
+<div class="info" id="info">画像を読み込んでください。</div>
 <script>
-
-(()=>{
-
-const canvas=document.getElementById('stage');
-
+const canvas=document.getElementById('canvas');
 const ctx=canvas.getContext('2d');
-
-const wrap=document.getElementById('stageWrap');
-
-const status=document.getElementById('status');
-
-const panel=document.getElementById('wallPanel');
-
-let img=null, iw=1179, ih=2556;
-
-let walls=[], selected=-1, editMode=false;
-
-let shot=null, pointerDown=false, start=null, end=null;
-
-let transform={scale:1,x:0,y:0};
-
-function resize(){
-
- const r=wrap.getBoundingClientRect();
-
- const dpr=Math.min(devicePixelRatio||1,3);
-
- canvas.width=Math.max(1,Math.round(r.width*dpr));
-
- canvas.height=Math.max(1,Math.round(r.height*dpr));
-
- canvas.style.width=r.width+'px';
-
- canvas.style.height=r.height+'px';
-
- ctx.setTransform(dpr,0,0,dpr,0,0);
-
- transform.scale=Math.min(r.width/iw,r.height/ih);
-
- transform.x=(r.width-iw*transform.scale)/2;
-
- transform.y=(r.height-ih*transform.scale)/2;
-
- draw();
-
-}
-
-function toScreen(x,y){
-
- return{x:transform.x+x*transform.scale,y:transform.y+y*transform.scale}
-
-}
-
-function toImage(x,y){
-
- return{x:(x-transform.x)/transform.scale,y:(y-transform.y)/transform.scale}
-
-}
-
-function point(e){
-
- const r=canvas.getBoundingClientRect();
-
- return toImage(e.clientX-r.left,e.clientY-r.top);
-
-}
-
-function hitbox(w){
-
- return {
-
-  x:w.x+w.l,y:w.y+w.t,
-
-  w:Math.max(0,w.w-w.l-w.r),
-
-  h:Math.max(0,w.h-w.t-w.b)
-
- };
-
-}
-
-function draw(){
-
- const r=wrap.getBoundingClientRect();
-
- ctx.clearRect(0,0,r.width,r.height);
-
- if(img){
-
-  ctx.drawImage(img,transform.x,transform.y,iw*transform.scale,ih*transform.scale);
-
- }else{
-
-  ctx.fillStyle='#171d29';
-
-  ctx.fillRect(0,0,r.width,r.height);
-
-  ctx.fillStyle='#fff';
-
-  ctx.font='bold 17px sans-serif';
-
-  ctx.textAlign='center';
-
-  ctx.fillText('画像を読み込んでください',r.width/2,r.height/2);
-
- }
-
- walls.forEach((w,i)=>{
-
-  const p=toScreen(w.x,w.y);
-
-  const q=toScreen(w.x+w.w,w.y+w.h);
-
-  ctx.fillStyle=i===selected?'#ffb13b66':'#38a8ff44';
-
-  ctx.strokeStyle=i===selected?'#ffbd55':'#40baff';
-
-  ctx.lineWidth=2;
-
-  ctx.fillRect(p.x,p.y,q.x-p.x,q.y-p.y);
-
-  ctx.strokeRect(p.x,p.y,q.x-p.x,q.y-p.y);
-
-  const h=hitbox(w);
-
-  const a=toScreen(h.x,h.y);
-
-  const b=toScreen(h.x+h.w,h.y+h.h);
-
-  ctx.strokeStyle='#ff5252';
-
-  ctx.lineWidth=1.5;
-
-  ctx.setLineDash([5,4]);
-
-  ctx.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y);
-
-  ctx.setLineDash([]);
-
- });
-
- if(start&&end)drawAim(start,end);
-
- if(shot)drawPath(shot);
-
-}
-
-function drawAim(a,b){
-
- const p=toScreen(a.x,a.y);
-
- const q=toScreen(b.x,b.y);
-
- ctx.strokeStyle='#fff';
-
- ctx.lineWidth=2;
-
- ctx.beginPath();
-
- ctx.moveTo(p.x,p.y);
-
- ctx.lineTo(q.x,q.y);
-
- ctx.stroke();
-
- ctx.fillStyle='#ffe45c';
-
- ctx.beginPath();
-
- ctx.arc(p.x,p.y,6,0,Math.PI*2);
-
- ctx.fill();
-
-}
-
-function drawPath(points){
-
- if(points.length<2)return;
-
- ctx.strokeStyle='#ffe45c';
-
- ctx.lineWidth=2.5;
-
- ctx.beginPath();
-
- let p=toScreen(points[0].x,points[0].y);
-
- ctx.moveTo(p.x,p.y);
-
- for(let i=1;i<points.length;i++){
-
-  p=toScreen(points[i].x,points[i].y);
-
-  ctx.lineTo(p.x,p.y);
-
- }
-
- ctx.stroke();
-
- points.forEach((v,i)=>{
-
-  if(i>0){
-
-   const p=toScreen(v.x,v.y);
-
-   ctx.fillStyle='#ff7043';
-
-   ctx.beginPath();
-
-   ctx.arc(p.x,p.y,3,0,Math.PI*2);
-
-   ctx.fill();
-
-  }
-
- });
-
-}
-
-function rayRect(x,y,dx,dy,rect){
-
- let tmin=-Infinity,tmax=Infinity,side=null;
-
- const axes=[
-
-  {p:x,d:dx,min:rect.x,max:rect.x+rect.w,low:'left',high:'right'},
-
-  {p:y,d:dy,min:rect.y,max:rect.y+rect.h,low:'top',high:'bottom'}
-
- ];
-
- for(const a of axes){
-
-  if(Math.abs(a.d)<1e-9){
-
-   if(a.p<a.min||a.p>a.max)return null;
-
-   continue;
-
-  }
-
-  let t1=(a.min-a.p)/a.d;
-
-  let t2=(a.max-a.p)/a.d;
-
-  let s=a.d>0?a.low:a.high;
-
-  if(t1>t2){
-
-   const z=t1;t1=t2;t2=z;
-
-   s=a.d>0?a.high:a.low;
-
-  }
-
-  if(t1>tmin){tmin=t1;side=s}
-
-  tmax=Math.min(tmax,t2);
-
-  if(tmin>tmax)return null;
-
- }
-
- if(tmin<0)return null;
-
- return {t:tmin,side};
-
-}
-
-function simulate(a,b){
-
- let dx=a.x-b.x,dy=a.y-b.y;
-
- let len=Math.hypot(dx,dy);
-
- if(len<1)return[a];
-
- dx/=len;dy/=len;
-
- const pts=[{x:a.x,y:a.y}];
-
- let x=a.x,y=a.y;
-
- for(let bounce=0;bounce<12;bounce++){
-
-  let best=null;
-
-  for(const w of walls){
-
-   const h=hitbox(w);
-
-   if(h.w<=0||h.h<=0)continue;
-
-   const hit=rayRect(x+dx*.01,y+dy*.01,dx,dy,h);
-
-   if(hit&&(!best||hit.t<best.t)){
-
-    best={...hit,rect:h};
-
-   }
-
-  }
-
-  if(!best){
-
-   pts.push({x:x+dx*2000,y:y+dy*2000});
-
-   break;
-
-  }
-
-  x+=dx*best.t;
-
-  y+=dy*best.t;
-
-  pts.push({x,y});
-
-  if(best.side==='left'||best.side==='right')dx=-dx;
-
-  else dy=-dy;
-
-  x+=dx*.05;
-
-  y+=dy*.05;
-
- }
-
- return pts;
-
-}
-
-canvas.addEventListener('pointerdown',e=>{
-
- if(!img)return;
-
- canvas.setPointerCapture(e.pointerId);
-
- const p=point(e);
-
- if(editMode){
-
-  selected=walls.findIndex(w=>
-
-   p.x>=w.x&&p.x<=w.x+w.w&&
-
-   p.y>=w.y&&p.y<=w.y+w.h
-
-  );
-
-  if(selected>=0)openPanel();
-
-  draw();
-
-  return;
-
- }
-
- pointerDown=true;
-
- start=p;
-
- end=p;
-
- shot=null;
-
- draw();
-
-});
-
-canvas.addEventListener('pointermove',e=>{
-
- if(!pointerDown)return;
-
- end=point(e);
-
- draw();
-
-});
-
-canvas.addEventListener('pointerup',e=>{
-
- if(!pointerDown)return;
-
- pointerDown=false;
-
- end=point(e);
-
- shot=simulate(start,end);
-
- start=null;
-
- end=null;
-
- status.textContent='軌道を表示中。壁の当たり判定は手動調整が必要です。';
-
- draw();
-
-});
-
-function openPanel(){
-
- if(selected<0)return;
-
- const w=walls[selected];
-
- const ids=['wx','wy','ww','wh','hl','hr','ht','hb'];
-
- const keys=['x','y','w','h','l','r','t','b'];
-
- ids.forEach((id,i)=>{
-
-  document.getElementById(id).value=w[keys[i]]||0;
-
- });
-
- panel.style.display='block';
-
-}
-
-document.getElementById('imageInput').addEventListener('change',e=>{
-
+const bg=document.getElementById('bg');
+const info=document.getElementById('info');
+let mode='shot',start=null,end=null,walls=[],drag=null;
+
+document.getElementById('image').onchange=e=>{
  const f=e.target.files[0];
-
  if(!f)return;
-
- const url=URL.createObjectURL(f);
-
- const im=new Image();
-
- im.onload=()=>{
-
-  img=im;
-
-  iw=im.naturalWidth;
-
-  ih=im.naturalHeight;
-
-  walls=[];
-
-  shot=null;
-
-  selected=-1;
-
-  resize();
-
-  status.textContent=`画像読み込み完了：${iw} × ${ih}px`;
-
-  URL.revokeObjectURL(url);
-
- };
-
- im.onerror=()=>{
-
-  status.textContent='画像を読み込めませんでした';
-
-  URL.revokeObjectURL(url);
-
- };
-
- im.src=url;
-
-});
-
-document.getElementById('wallBtn').onclick=()=>{
-
- if(!img){
-
-  status.textContent='先にスクショを読み込んでください';
-
-  return;
-
+ bg.src=URL.createObjectURL(f);
+ info.textContent='画像を読み込みました。壁を設定できます。';
+};
+document.getElementById('wall').onclick=()=>{
+ mode='wall';info.textContent='壁の範囲をドラッグして設定してください。';
+};
+document.getElementById('shot').onclick=()=>{
+ mode='shot';info.textContent='引っ張る位置から弾く方向へドラッグしてください。';
+};
+document.getElementById('clear').onclick=()=>{
+ walls=[];start=null;end=null;draw();
+ info.textContent='設定をリセットしました。';
+};
+function pos(e){
+ const r=canvas.getBoundingClientRect();
+ return {x:(e.clientX-r.left)*707/r.width,y:(e.clientY-r.top)*1536/r.height};
+}
+canvas.onpointerdown=e=>{
+ e.preventDefault();canvas.setPointerCapture(e.pointerId);
+ drag=pos(e);
+ if(mode==='shot')start=drag;
+};
+canvas.onpointermove=e=>{
+ if(!drag)return;
+ end=pos(e);draw();
+};
+canvas.onpointerup=e=>{
+ if(!drag)return;
+ const p=pos(e);
+ if(mode==='wall'){
+  walls.push({x:Math.min(drag.x,p.x),y:Math.min(drag.y,p.y),
+  w:Math.abs(p.x-drag.x),h:Math.abs(p.y-drag.y)});
+  info.textContent='壁を登録しました。続けて設定できます。';
+ }else{
+  start=drag;end=p;
+  info.textContent='角度 '+(Math.atan2(start.y-end.y,end.x-start.x)*180/Math.PI).toFixed(1)+'°';
  }
-
- const w={
-
-  x:iw*.4,y:ih*.4,w:iw*.2,h:ih*.04,
-
-  l:0,r:0,t:0,b:0
-
- };
-
- walls.push(w);
-
- selected=walls.length-1;
-
- openPanel();
-
- draw();
-
+ drag=null;draw();
 };
-
-document.getElementById('editBtn').onclick=()=>{
-
- editMode=!editMode;
-
- document.getElementById('mode').textContent=editMode?'WALL EDIT':'SHOT MODE';
-
- status.textContent=editMode?'編集する壁をタップしてください':'画面をドラッグしてショット';
-
-};
-
-document.getElementById('saveWall').onclick=()=>{
-
- if(selected<0)return;
-
- const w=walls[selected];
-
- const ids=['wx','wy','ww','wh','hl','hr','ht','hb'];
-
- const keys=['x','y','w','h','l','r','t','b'];
-
- ids.forEach((id,i)=>{
-
-  w[keys[i]]=Number(document.getElementById(id).value)||0;
-
- });
-
- panel.style.display='none';
-
- draw();
-
-};
-
-document.getElementById('deleteWall').onclick=()=>{
-
- if(selected>=0)walls.splice(selected,1);
-
- selected=-1;
-
- panel.style.display='none';
-
- draw();
-
-};
-
-document.getElementById('closePanel').onclick=()=>{
-
- panel.style.display='none';
-
-};
-
-document.getElementById('clearBtn').onclick=()=>{
-
- walls=[];
-
- selected=-1;
-
- panel.style.display='none';
-
- draw();
-
-};
-
-document.getElementById('resetBtn').onclick=()=>{
-
- shot=null;
-
- draw();
-
-};
-
-document.getElementById('helpBtn').onclick=()=>{
-
- alert('①スクショを読み込む\n②「壁を追加」で壁の範囲を設定\n③赤い点線が当たり判定\n④編集モードで壁を選択して数値を修正\n⑤通常モードでキャラ位置からドラッグしてショット\n\n※現在の反射計算は矩形壁での幾何学的な試作です。モンスト固有の物理挙動を再現・検証したものではありません。');
-
-};
-
-window.addEventListener('resize',resize);
-
-resize();
-
-})();
-
+function draw(){
+ ctx.clearRect(0,0,707,1536);
+ ctx.lineWidth=5;
+ ctx.strokeStyle='#00e5ff';
+ ctx.fillStyle='rgba(0,229,255,.15)';
+ walls.forEach(w=>{ctx.fillRect(w.x,w.y,w.w,w.h);ctx.strokeRect(w.x,w.y,w.w,w.h)});
+ if(start&&end){
+  ctx.strokeStyle='#ffeb3b';ctx.lineWidth=7;
+  ctx.beginPath();ctx.moveTo(start.x,start.y);ctx.lineTo(end.x,end.y);ctx.stroke();
+  ctx.fillStyle='#ff5252';ctx.beginPath();ctx.arc(start.x,start.y,12,0,Math.PI*2);ctx.fill();
+ }
+}
 </script>
-
 </body>
-
 </html>
