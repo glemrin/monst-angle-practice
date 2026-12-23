@@ -10,11 +10,12 @@
 body{margin:0;padding:12px;background:#111;color:white;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
 h1{text-align:center;font-size:22px;margin:4px 0 12px}
 .controls{display:flex;flex-wrap:wrap;gap:9px;align-items:center;justify-content:center;margin-bottom:12px}
-button{padding:10px 13px;border:0;border-radius:8px;background:#2878e8;color:white;font-size:14px}
+button{padding:11px 14px;border:0;border-radius:9px;background:#2878e8;color:white;font-size:14px}
 button.active{background:#d17b16}
+button:disabled{opacity:.4}
 label{font-size:13px}
 input{font-size:16px}
-input[type=number]{width:65px;padding:7px;border-radius:6px}
+input[type=number]{width:60px;padding:7px;border-radius:6px}
 #status{text-align:center;color:#8fc7ff;font-size:13px;margin:10px;min-height:18px}
 #stage{position:relative;width:100%;max-width:440px;aspect-ratio:707/1536;margin:0 auto;overflow:hidden;background:#222;touch-action:pan-y}
 #bg,#canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -23,8 +24,8 @@ input[type=number]{width:65px;padding:7px;border-radius:6px}
 #playArea{position:absolute;z-index:2;background:transparent;touch-action:none}
 #ball{position:absolute;z-index:5;width:36px;height:36px;border-radius:50%;border:3px solid white;background:#ffd52b;box-shadow:0 0 12px #ffb900;transform:translate(-50%,-50%);display:none;touch-action:none}
 #ball:after{content:"";position:absolute;inset:8px;border-radius:50%;background:#fff4a0}
-#ball.movable{display:block;cursor:grab}
-.settings{max-width:440px;margin:14px auto;padding:12px;background:#222;border-radius:10px}
+#ball.movable{display:block;touch-action:none}
+.settings{max-width:440px;margin:14px auto;padding:12px;background:#222;border-radius:10px;font-size:13px;line-height:1.8}
 .note{text-align:center;color:#aaa;font-size:12px;margin:12px 0 20px;line-height:1.7}
 </style>
 </head>
@@ -50,7 +51,7 @@ input[type=number]{width:65px;padding:7px;border-radius:6px}
   </label>
 </div>
 
-<div id="status">好きな場所からスワイプしてショット！</div>
+<div id="status">固定OFF：好きな場所からスワイプしてショット！</div>
 
 <div id="stage">
   <img id="bg" alt="">
@@ -60,19 +61,16 @@ input[type=number]{width:65px;padding:7px;border-radius:6px}
 </div>
 
 <div class="settings">
-  <b>操作方法</b>
-  <div style="font-size:13px;line-height:1.9;margin-top:7px">
-    ・固定OFF：好きな場所からスワイプしてショット。<br>
-    ・固定ON：画面をタップして発射位置を決定。<br>
-    ・固定ONでは、黄色いボールをスワイプして位置変更。<br>
-    ・固定位置からショットするときは、壁の内側をスワイプ。<br>
-    ・反射回数は1〜20回で設定できます。
-  </div>
+  <b>操作方法</b><br>
+  ・固定OFF：好きな場所からスワイプしてショット。<br>
+  ・固定ON：写真を1回タップしてボール位置を設定。<br>
+  ・固定ONでも、壁の内側からスワイプすればショット可能。<br>
+  ・「ボールをスワイプ移動」を押すと黄色いボールを移動できる。<br>
+  ・反射回数は1〜20回。数字は小さく表示。
 </div>
 
 <div class="note">
-  壁の位置は固定です。<br>
-  写真の外側は通常どおりスクロールできます。
+  壁の位置は固定です。写真の外側は通常どおりスクロールできます。
 </div>
 
 <script>
@@ -100,7 +98,7 @@ let placementMode=false;
 let movingBall=false;
 let ballDragging=false;
 let dragging=false;
-let pointerStart=null;
+let start=null;
 let shotOrigin=null;
 let current=null;
 let trajectory=[];
@@ -129,8 +127,8 @@ function getCount(){
 function updateBall(){
   ballElement.style.left=(ball.x/W*100)+"%";
   ballElement.style.top=(ball.y/H*100)+"%";
+  ballElement.style.display=locked?"block":"none";
   ballElement.classList.toggle("movable",locked&&movingBall);
-  ballElement.style.display=(locked||movingBall)?"block":"none";
 }
 
 function updatePlayArea(){
@@ -172,7 +170,7 @@ function drawTrajectory(points){
   ctx.stroke();
   ctx.restore();
 
-  // 小さな反射番号
+  // 反射地点：番号は小さく表示
   for(let i=1;i<points.length;i++){
     const p=points[i];
 
@@ -181,12 +179,12 @@ function drawTrajectory(points){
     ctx.strokeStyle="white";
     ctx.lineWidth=1.5;
     ctx.beginPath();
-    ctx.arc(p.x,p.y,11,0,Math.PI*2);
+    ctx.arc(p.x,p.y,9,0,Math.PI*2);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle="white";
-    ctx.font="bold 9px sans-serif";
+    ctx.font="bold 7px sans-serif";
     ctx.textAlign="center";
     ctx.textBaseline="middle";
     ctx.fillText(String(i),p.x,p.y);
@@ -205,9 +203,9 @@ function drawTrajectory(points){
   ctx.rotate(angle);
   ctx.fillStyle="white";
   ctx.beginPath();
-  ctx.moveTo(12,0);
-  ctx.lineTo(-9,-8);
-  ctx.lineTo(-9,8);
+  ctx.moveTo(13,0);
+  ctx.lineTo(-9,-7);
+  ctx.lineTo(-9,7);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
@@ -246,7 +244,7 @@ function calculateTrajectory(origin,dx,dy){
   let bounces=0;
   const points=[{x,y}];
 
-  while(true){
+  while(bounces<maxBounces){
     let tx=Infinity;
     let ty=Infinity;
 
@@ -263,8 +261,6 @@ function calculateTrajectory(origin,dx,dy){
     y+=vy*hit;
     points.push({x,y});
 
-    if(bounces>=maxBounces)break;
-
     if(Math.abs(tx-ty)<0.001){
       vx=-vx;
       vy=-vy;
@@ -277,8 +273,6 @@ function calculateTrajectory(origin,dx,dy){
     bounces++;
     x+=vx*0.01;
     y+=vy*0.01;
-
-    if(bounces>=maxBounces)break;
   }
 
   return points;
@@ -309,7 +303,7 @@ function setLocked(value){
 
   if(locked&&!hasBallPosition){
     placementMode=true;
-    statusText.textContent="写真の中をタップしてボール位置を決めて！";
+    statusText.textContent="写真の中をタップしてボール位置を設定！";
   }else if(locked){
     statusText.textContent="固定位置からショットできます";
   }else{
@@ -324,7 +318,13 @@ document.getElementById("lock").addEventListener("click",()=>{
   setLocked(!locked);
 });
 
-// ボール移動モード
+// 固定位置を再設定
+ballElement.addEventListener("click",e=>{
+  if(!locked||movingBall)return;
+  e.stopPropagation();
+});
+
+// 黄色いボールをスワイプ移動
 document.getElementById("moveBall").addEventListener("click",()=>{
   if(!locked)return;
 
@@ -334,28 +334,12 @@ document.getElementById("moveBall").addEventListener("click",()=>{
     movingBall?"ボール移動を終了":"ボールをスワイプ移動";
 
   statusText.textContent=movingBall?
-    "黄色いボールをスワイプして移動！":
+    "黄色いボールをスワイプして位置を移動！":
     "固定位置からショットできます";
 
   updateBall();
 });
 
-// 固定位置をタップで設定
-stage.addEventListener("click",e=>{
-  if(!placementMode)return;
-  if(e.target===ballElement)return;
-
-  const p=getPoint(e);
-  ball.x=Math.max(0,Math.min(W,p.x));
-  ball.y=Math.max(0,Math.min(H,p.y));
-  hasBallPosition=true;
-  placementMode=false;
-
-  statusText.textContent="ボール位置を設定しました！";
-  updateBall();
-});
-
-// 黄色いボールをスワイプ移動
 ballElement.addEventListener("pointerdown",e=>{
   if(!locked||!movingBall)return;
   e.preventDefault();
@@ -383,6 +367,21 @@ function finishBallMove(){
 ballElement.addEventListener("pointerup",finishBallMove);
 ballElement.addEventListener("pointercancel",finishBallMove);
 
+// 固定位置を写真タップで設定
+stage.addEventListener("click",e=>{
+  if(!placementMode)return;
+  if(e.target===ballElement)return;
+
+  const p=getPoint(e);
+  ball.x=Math.max(0,Math.min(W,p.x));
+  ball.y=Math.max(0,Math.min(H,p.y));
+  hasBallPosition=true;
+  placementMode=false;
+
+  statusText.textContent="ボール位置を設定しました！";
+  updateBall();
+});
+
 // ショット開始
 playArea.addEventListener("pointerdown",e=>{
   if(movingBall||placementMode)return;
@@ -391,7 +390,7 @@ playArea.addEventListener("pointerdown",e=>{
   const p=getPoint(e);
   if(!insideWall(p))return;
 
-  pointerStart={...p};
+  start={...p};
   shotOrigin=locked?{...ball}:{...p};
   current=p;
   dragging=true;
@@ -408,9 +407,8 @@ playArea.addEventListener("pointermove",e=>{
   e.preventDefault();
 
   current=getPoint(e);
-
-  const dx=pointerStart.x-current.x;
-  const dy=pointerStart.y-current.y;
+  const dx=start.x-current.x;
+  const dy=start.y-current.y;
 
   if(Math.hypot(dx,dy)>3){
     lastShot={
@@ -431,7 +429,7 @@ function finishShot(){
   if(!dragging)return;
 
   dragging=false;
-  pointerStart=null;
+  start=null;
   shotOrigin=null;
   current=null;
   render();
@@ -450,10 +448,10 @@ document.getElementById("count").addEventListener("change",()=>{
   updateTrajectory();
 });
 
-// リセット
+// 軌道リセット
 document.getElementById("reset").addEventListener("click",()=>{
   dragging=false;
-  pointerStart=null;
+  start=null;
   shotOrigin=null;
   current=null;
   trajectory=[];
