@@ -1,4 +1,5 @@
 
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -51,14 +52,15 @@ input[type=number]{
   border-radius:50%;border:3px solid white;
   background:#ffd52b;box-shadow:0 0 12px #ffb900;
   transform:translate(-50%,-50%);
-  display:none;pointer-events:none
+  pointer-events:none;
+  display:block
 }
 #ball:after{
   content:"";position:absolute;inset:8px;
   border-radius:50%;background:#fff4a0
 }
 #ball.movable{
-  display:block;pointer-events:auto;touch-action:none
+  pointer-events:auto;touch-action:none
 }
 .settings{
   max-width:440px;margin:14px auto;padding:13px;
@@ -103,7 +105,7 @@ input[type=number]{
 </div>
 
 <div id="angleInfo">角度：--°</div>
-<div id="status">写真を読み込んで、壁の内側をスワイプ！</div>
+<div id="status">黄色いボールを引っ張って狙ってください</div>
 
 <div id="stage">
   <img id="bg" alt="">
@@ -115,12 +117,13 @@ input[type=number]{
 <div class="settings">
   <b>操作方法</b>
   <div style="margin-top:6px">
-    ・固定OFF：壁の内側をスワイプして狙う。<br>
-    ・固定ON：最初に写真をタップしてボール位置を決める。<br>
-    ・固定ON：黄色いボールを移動して位置を変更できる。<br>
-    ・黄色い線が引っ張り方向、青い線がショット軌道。<br>
-    ・角度を一時停止すると、狙いをそのまま保持。<br>
-    ・反射回数は1〜20回で設定可能。
+    ・通常ショット：黄色いボールを押して後ろに引っ張る。<br>
+    ・ボールから離れた場所を触ってもショットは始まりません。<br>
+    ・短いタップでは軌道は表示されません。<br>
+    ・固定ON：固定したボール位置を発射位置にします。<br>
+    ・固定ON：壁の内側をスワイプして狙います。<br>
+    ・角度を一時停止すると狙いをそのまま保持します。<br>
+    ・反射回数は1〜20回で設定可能です。
   </div>
 </div>
 
@@ -135,7 +138,7 @@ input[type=number]{
 const W=707;
 const H=1536;
 
-/* 壁の位置：確定済み */
+/* 確定済みの壁座標 */
 const WALL={
   left:31,
   right:678,
@@ -158,6 +161,9 @@ const moveButton=document.getElementById("moveBall");
 const pauseButton=document.getElementById("pauseAngle");
 const countInput=document.getElementById("count");
 
+const MIN_DRAG_DISTANCE=18;
+const BALL_TOUCH_RADIUS=42;
+
 let ball={x:354,y:665};
 let hasBallPosition=false;
 
@@ -170,6 +176,7 @@ let dragging=false;
 let pointerId=null;
 let shotOrigin=null;
 let current=null;
+let shotMovedEnough=false;
 
 let anglePaused=false;
 let lastShot=null;
@@ -229,11 +236,10 @@ function updateBall(){
     ballFixed&&movingBall
   );
 
-  ballElement.style.display=
-    (ballFixed&&hasBallPosition)?"block":"none";
+  ballElement.style.display="block";
 }
 
-/* 壁のプレイ領域 */
+/* プレイ領域 */
 function updatePlayArea(){
   playArea.style.left=(WALL.left/W*100)+"%";
   playArea.style.top=(WALL.top/H*100)+"%";
@@ -249,14 +255,12 @@ function drawWalls(){
   ctx.strokeStyle="rgba(0,255,120,.9)";
   ctx.lineWidth=3;
   ctx.setLineDash([9,7]);
-
   ctx.strokeRect(
     WALL.left,
     WALL.top,
     WALL.right-WALL.left,
     WALL.bottom-WALL.top
   );
-
   ctx.restore();
 }
 
@@ -302,10 +306,9 @@ function drawTrajectory(points){
   ctx.stroke();
   ctx.restore();
 
-  /* 反射地点：番号なし */
+  /* 反射地点 */
   for(let i=1;i<points.length-1;i++){
     const p=points[i];
-
     ctx.save();
     ctx.fillStyle="#ff8b22";
     ctx.strokeStyle="white";
@@ -338,7 +341,7 @@ function drawAim(){
   ctx.restore();
 }
 
-/* ボール位置の目印 */
+/* 固定位置の目印 */
 function drawOrigin(){
   if(!ballFixed||!hasBallPosition)return;
 
@@ -428,7 +431,7 @@ function updateAngleInfo(dx,dy){
   return angle;
 }
 
-/* 保存した狙いを再計算 */
+/* 軌道再計算 */
 function updateTrajectory(){
   if(!lastShot)return;
 
@@ -467,7 +470,7 @@ function setBallFixed(value){
       "固定位置からショットできます";
   }else{
     statusText.textContent=
-      "壁の内側をスワイプしてショット！";
+      "黄色いボールを押して後ろに引っ張って！";
   }
 
   updateBall();
@@ -595,33 +598,38 @@ playArea.addEventListener("pointerdown",e=>{
   const p=getPoint(e);
   if(!insideWall(p))return;
 
+  /* 固定OFFは黄色いボール付近からのみ開始 */
+  if(!ballFixed){
+    const distance=Math.hypot(
+      p.x-ball.x,
+      p.y-ball.y
+    );
+
+    if(distance>BALL_TOUCH_RADIUS){
+      return;
+    }
+  }
+
   e.preventDefault();
 
   if(ballFixed){
     if(!hasBallPosition)return;
     shotOrigin={x:ball.x,y:ball.y};
   }else{
-    shotOrigin={x:p.x,y:p.y};
+    shotOrigin={x:ball.x,y:ball.y};
   }
 
   current={x:p.x,y:p.y};
 
   dragging=true;
   pointerId=e.pointerId;
+  shotMovedEnough=false;
 
-  trajectory=[];
-  lastShot=null;
-
-  aimPreview={
-    origin:{...shotOrigin},
-    current:{...current}
-  };
+  aimPreview=null;
 
   try{
     playArea.setPointerCapture(e.pointerId);
   }catch(err){}
-
-  render();
 });
 
 /* スワイプ中 */
@@ -634,28 +642,37 @@ playArea.addEventListener("pointermove",e=>{
 
   const dx=shotOrigin.x-current.x;
   const dy=shotOrigin.y-current.y;
+  const distance=Math.hypot(dx,dy);
+
+  /* 短いタップや小さな動きでは反応させない */
+  if(distance<MIN_DRAG_DISTANCE){
+    aimPreview=null;
+    trajectory=[];
+    render();
+    return;
+  }
+
+  shotMovedEnough=true;
 
   aimPreview={
     origin:{...shotOrigin},
     current:{...current}
   };
 
-  if(Math.hypot(dx,dy)>3){
-    lastShot={
-      origin:{...shotOrigin},
-      dx:dx,
-      dy:dy
-    };
+  lastShot={
+    origin:{...shotOrigin},
+    dx:dx,
+    dy:dy
+  };
 
-    trajectory=calculateTrajectory(
-      shotOrigin,dx,dy
-    );
+  trajectory=calculateTrajectory(
+    shotOrigin,dx,dy
+  );
 
-    const angle=updateAngleInfo(dx,dy);
+  const angle=updateAngleInfo(dx,dy);
 
-    statusText.textContent=
-      "角度 "+angle.toFixed(1)+"° / "+getCount()+"反射";
-  }
+  statusText.textContent=
+    "狙い中："+angle.toFixed(1)+"° / "+getCount()+"反射";
 
   render();
 });
@@ -667,20 +684,24 @@ function finishShot(e){
 
   dragging=false;
   pointerId=null;
+
+  if(!shotMovedEnough){
+    aimPreview=null;
+    trajectory=[];
+    lastShot=null;
+    angleInfo.textContent="角度：--°";
+    statusText.textContent=
+      "黄色いボールを押して、後ろに引っ張ってください";
+  }else{
+    aimPreview=null;
+    statusText.textContent="ショット軌道を表示中";
+  }
+
   shotOrigin=null;
   current=null;
+  shotMovedEnough=false;
 
   render();
-
-  if(lastShot){
-    statusText.textContent=
-      anglePaused?
-      "角度を固定中":
-      "ショット軌道を表示中";
-  }else{
-    statusText.textContent=
-      "もう少しスワイプしてください";
-  }
 }
 
 playArea.addEventListener("pointerup",finishShot);
@@ -695,8 +716,7 @@ countInput.addEventListener("change",()=>{
   }
 
   if(lastShot&&!anglePaused){
-    statusText.textContent=
-      "反射回数を変更しました";
+    statusText.textContent="反射回数を変更しました";
   }
 });
 
