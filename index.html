@@ -18,16 +18,13 @@ h1{text-align:center;font-size:22px;margin:4px 0 12px}
 }
 button{
   padding:11px 14px;border:0;border-radius:9px;
-  background:#2878e8;color:white;font-size:14px;
-  font-weight:600
+  background:#2878e8;color:white;font-size:14px;font-weight:600
 }
 button.active{background:#d17b16}
 button:disabled{opacity:.35}
 label{font-size:13px}
 input{font-size:16px}
-input[type=number]{
-  width:65px;padding:7px;border-radius:6px
-}
+input[type=number]{width:65px;padding:7px;border-radius:6px}
 #status{
   text-align:center;color:#8fc7ff;font-size:13px;
   margin:10px;min-height:20px
@@ -44,7 +41,7 @@ input[type=number]{
 #canvas{pointer-events:none;z-index:1}
 #playArea{
   position:absolute;z-index:2;background:transparent;
-  touch-action:none
+  touch-action:none;pointer-events:none
 }
 #ball{
   position:absolute;z-index:5;width:36px;height:36px;
@@ -57,7 +54,7 @@ input[type=number]{
   content:"";position:absolute;inset:8px;
   border-radius:50%;background:#fff4a0
 }
-#ball.movable{display:block;cursor:grab}
+#ball.movable{cursor:grab}
 .settings{
   max-width:440px;margin:14px auto;padding:12px;
   background:#222;border-radius:10px
@@ -106,12 +103,13 @@ input[type=number]{
   <div style="font-size:13px;line-height:1.9;margin-top:7px">
     ・固定OFF：スワイプ開始位置がボール位置になります。<br>
     ・固定ON：黄色いボールを基準に引っ張ります。<br>
-    ・引っ張った方向と反対方向にショットします。<br>
+    ・固定ONでは壁内のどこから引っ張っても固定位置が発射原点です。<br>
+    ・引っ張った方向と反対方向に飛びます。<br>
     ・引っ張る距離で強さは変わりません。角度だけが変わります。<br>
     ・黄色い線と青い軌道線は一直線になります。<br>
     ・角度を残したいときは「角度を一時停止」を押してください。<br>
-    ・固定ONではボール移動ボタンで位置を変更できます。<br>
-    ・反射回数は1〜20回で設定できます。
+    ・一時停止中は、もう一度ボタンを押すまで角度を変更できません。<br>
+    ・固定ONではボール移動ボタンで位置を変更できます。
   </div>
 </div>
 
@@ -151,14 +149,15 @@ let placementMode=false;
 let movingBall=false;
 let ballDragging=false;
 let dragging=false;
+let angleLocked=false;
 
 let shotOrigin=null;
 let current=null;
 let trajectory=[];
 let lastShot=null;
 let aimPoint=null;
-let aimHeld=false;
 let imageURL=null;
+let activePointer=null;
 
 function getPoint(e){
   const r=stage.getBoundingClientRect();
@@ -194,9 +193,10 @@ function updatePlayArea(){
 }
 
 function updatePauseButton(){
-  pauseButton.disabled=!lastShot;
-  pauseButton.textContent=aimHeld?"角度の一時停止を解除":"角度を一時停止";
-  pauseButton.classList.toggle("active",aimHeld);
+  pauseButton.disabled=!lastShot&&!angleLocked;
+  pauseButton.textContent=angleLocked?
+    "角度ロック解除":"角度を一時停止";
+  pauseButton.classList.toggle("active",angleLocked);
 }
 
 function drawWalls(){
@@ -233,7 +233,6 @@ function drawTrajectory(points){
   ctx.stroke();
   ctx.restore();
 
-  // 反射地点のマーク（番号なし）
   for(let i=1;i<points.length-1;i++){
     const p=points[i];
     ctx.save();
@@ -247,7 +246,6 @@ function drawTrajectory(points){
     ctx.restore();
   }
 
-  // 進行方向の矢印
   const a=points[0];
   const b=points[1];
   const angle=Math.atan2(b.y-a.y,b.x-a.x);
@@ -268,12 +266,10 @@ function drawTrajectory(points){
 }
 
 function drawAim(){
-  const showAim=dragging||aimHeld;
-  if(!showAim||!lastShot||!aimPoint)return;
+  if(!lastShot||!aimPoint)return;
 
   const origin=lastShot.origin;
 
-  // 黄色い引っぱり線
   ctx.save();
   ctx.strokeStyle="#ffe12d";
   ctx.lineWidth=4;
@@ -284,7 +280,6 @@ function drawAim(){
   ctx.stroke();
   ctx.restore();
 
-  // 引っぱり位置の目印
   ctx.save();
   ctx.fillStyle="#ffe12d";
   ctx.strokeStyle="white";
@@ -307,7 +302,6 @@ function calculateTrajectory(origin,dx,dy){
   const len=Math.hypot(dx,dy);
   if(len<0.5)return [origin];
 
-  // 引っぱり距離に関係なく方向だけを使う
   let vx=dx/len;
   let vy=dy/len;
 
@@ -357,26 +351,12 @@ function calculateTrajectory(origin,dx,dy){
   return points;
 }
 
-function updateTrajectory(){
-  if(!lastShot)return;
-
-  trajectory=calculateTrajectory(
-    lastShot.origin,
-    lastShot.dx,
-    lastShot.dy
-  );
-
-  updatePauseButton();
-  render();
-}
-
 function getAngle(dx,dy){
   return (Math.atan2(-dy,dx)*180/Math.PI+360)%360;
 }
 
 function showAngle(){
   if(!lastShot)return;
-
   const angle=getAngle(lastShot.dx,lastShot.dy);
   statusText.textContent=
     "角度 "+angle.toFixed(1)+"° / "+getCount()+"反射";
@@ -386,7 +366,6 @@ function setLocked(value){
   locked=value;
   placementMode=false;
   movingBall=false;
-  aimHeld=false;
 
   lockButton.textContent=locked?
     "ボール位置固定 ON":"ボール位置固定 OFF";
@@ -408,7 +387,6 @@ function setLocked(value){
   }
 
   updateBall();
-  updatePauseButton();
   render();
 }
 
@@ -416,7 +394,6 @@ lockButton.addEventListener("click",()=>{
   setLocked(!locked);
 });
 
-// ボール移動モード
 moveButton.addEventListener("click",()=>{
   if(!locked)return;
 
@@ -433,7 +410,6 @@ moveButton.addEventListener("click",()=>{
   updateBall();
 });
 
-// 固定位置を再設定
 setBallButton.addEventListener("click",()=>{
   if(!locked)return;
 
@@ -446,13 +422,10 @@ setBallButton.addEventListener("click",()=>{
   updateBall();
 });
 
-// 固定位置をタップで設定
 stage.addEventListener("click",e=>{
   if(!placementMode)return;
-  if(e.target===ballElement)return;
 
   const p=getPoint(e);
-
   ball.x=Math.max(0,Math.min(W,p.x));
   ball.y=Math.max(0,Math.min(H,p.y));
 
@@ -463,7 +436,7 @@ stage.addEventListener("click",e=>{
   updateBall();
 });
 
-// 黄色いボールをスワイプ移動
+// ボール移動モードでは、ショット操作に渡さない
 ballElement.addEventListener("pointerdown",e=>{
   if(!locked||!movingBall)return;
 
@@ -480,7 +453,6 @@ ballElement.addEventListener("pointermove",e=>{
   e.preventDefault();
 
   const p=getPoint(e);
-
   ball.x=Math.max(0,Math.min(W,p.x));
   ball.y=Math.max(0,Math.min(H,p.y));
 
@@ -490,7 +462,6 @@ ballElement.addEventListener("pointermove",e=>{
 
 function finishBallMove(){
   if(!ballDragging)return;
-
   ballDragging=false;
   statusText.textContent="ボール位置を変更しました";
 }
@@ -499,41 +470,46 @@ ballElement.addEventListener("pointerup",finishBallMove);
 ballElement.addEventListener("pointercancel",finishBallMove);
 
 // ショット開始
-playArea.addEventListener("pointerdown",e=>{
-  if(movingBall||placementMode)return;
-
-  e.preventDefault();
+// stageで受け取るので黄色いボールの上からでも操作可能
+stage.addEventListener("pointerdown",e=>{
+  if(angleLocked)return;
+  if(placementMode||movingBall||ballDragging)return;
+  if(dragging)return;
 
   const p=getPoint(e);
   if(!insideWall(p))return;
 
-  // 固定ONなら黄色いボールが発射原点
-  // 固定OFFなら指を置いた場所が発射原点
-  shotOrigin=locked?{...ball}:{...p};
+  e.preventDefault();
 
+  activePointer=e.pointerId;
+
+  shotOrigin=locked?{...ball}:{...p};
   current=p;
+  aimPoint={...p};
   dragging=true;
-  aimHeld=false;
+
   lastShot=null;
   trajectory=[];
-  aimPoint=p;
 
-  playArea.setPointerCapture(e.pointerId);
+  try{
+    stage.setPointerCapture(e.pointerId);
+  }catch(err){}
 
   render();
 });
 
 // スワイプ中
-playArea.addEventListener("pointermove",e=>{
-  if(!dragging)return;
+stage.addEventListener("pointermove",e=>{
+  if(!dragging||e.pointerId!==activePointer)return;
+
+  // ロック中は何があっても変更しない
+  if(angleLocked)return;
 
   e.preventDefault();
 
   current=getPoint(e);
   aimPoint={...current};
 
-  // ボールの中心から指先までの逆ベクトル
-  // 黄色い線と青い線を同じ直線にする
   const dx=shotOrigin.x-current.x;
   const dy=shotOrigin.y-current.y;
 
@@ -561,10 +537,12 @@ playArea.addEventListener("pointermove",e=>{
   render();
 });
 
-function finishShot(){
+function finishShot(e){
   if(!dragging)return;
+  if(e&&e.pointerId!==activePointer)return;
 
   dragging=false;
+  activePointer=null;
 
   if(lastShot){
     showAngle();
@@ -579,19 +557,26 @@ function finishShot(){
   render();
 }
 
-playArea.addEventListener("pointerup",finishShot);
-playArea.addEventListener("pointercancel",finishShot);
+stage.addEventListener("pointerup",finishShot);
+stage.addEventListener("pointercancel",finishShot);
 
-// 角度を一時停止・保持
+// 角度を完全ロック・解除
 pauseButton.addEventListener("click",()=>{
-  if(!lastShot)return;
+  if(!angleLocked&&!lastShot)return;
 
-  aimHeld=!aimHeld;
+  angleLocked=!angleLocked;
 
-  if(aimHeld){
-    statusText.textContent="角度を一時停止中："+getAngle(
-      lastShot.dx,lastShot.dy
-    ).toFixed(1)+"°";
+  if(angleLocked){
+    // 表示中の軌道・角度をそのまま保持
+    dragging=false;
+    activePointer=null;
+    shotOrigin=null;
+    current=null;
+
+    statusText.textContent=
+      "角度ロック中："+getAngle(
+        lastShot.dx,lastShot.dy
+      ).toFixed(1)+"°";
   }else{
     showAngle();
   }
@@ -603,19 +588,33 @@ pauseButton.addEventListener("click",()=>{
 // 反射回数変更
 countInput.addEventListener("change",()=>{
   countInput.value=getCount();
-  updateTrajectory();
-  if(lastShot)showAngle();
+
+  // ロック中は軌道を変更しない
+  if(angleLocked)return;
+
+  if(lastShot){
+    trajectory=calculateTrajectory(
+      lastShot.origin,
+      lastShot.dx,
+      lastShot.dy
+    );
+    showAngle();
+  }
+
+  updatePauseButton();
+  render();
 });
 
 // リセット
 document.getElementById("reset").addEventListener("click",()=>{
   dragging=false;
+  activePointer=null;
   shotOrigin=null;
   current=null;
   trajectory=[];
   lastShot=null;
   aimPoint=null;
-  aimHeld=false;
+  angleLocked=false;
 
   updatePauseButton();
   render();
