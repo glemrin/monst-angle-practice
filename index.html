@@ -35,8 +35,7 @@ input[type=number]{
 #stage{
   position:relative;width:100%;max-width:440px;
   aspect-ratio:707/1536;margin:0 auto;
-  overflow:hidden;background:#222;
-  touch-action:pan-y
+  overflow:hidden;background:#222;touch-action:pan-y
 }
 #bg,#canvas{
   position:absolute;inset:0;width:100%;height:100%
@@ -61,7 +60,7 @@ input[type=number]{
   border-radius:50%;background:#fff4a0
 }
 #ball.movable{
-  display:block;pointer-events:auto;touch-action:none
+  pointer-events:auto;touch-action:none
 }
 .settings{
   max-width:440px;margin:14px auto;padding:13px;
@@ -91,16 +90,15 @@ input[type=number]{
 
 <div class="controls">
   <button id="shotMode">ショット操作 OFF</button>
-  <button id="placeBall">ボールを設置</button>
+  <button id="ballToggle">ボール OFF</button>
 </div>
 
 <div class="controls">
-  <button id="lock">ボール位置固定 OFF</button>
-  <button id="setBall" disabled>位置を再設定</button>
-</div>
-
-<div class="controls">
+  <button id="setBall" disabled>ボール位置を設定</button>
   <button id="moveBall" disabled>ボールを移動</button>
+</div>
+
+<div class="controls">
   <button id="pauseAngle">角度を一時停止</button>
 </div>
 
@@ -111,7 +109,7 @@ input[type=number]{
 </div>
 
 <div id="angleInfo">角度：--°</div>
-<div id="status">ショット操作をONにすると狙えます</div>
+<div id="status">ボールOFF。ショット操作をONにして狙ってください</div>
 
 <div id="stage">
   <img id="bg" alt="">
@@ -123,20 +121,18 @@ input[type=number]{
 <div class="settings">
   <b>操作方法</b>
   <div style="margin-top:6px">
+    ・ボールOFF：黄色いボールを消して、好きな位置からショット。<br>
+    ・ボールON：黄色いボールを表示。スワイプで位置を設定・移動。<br>
     ・ショット操作ON：壁の内側を押して引っ張る。<br>
-    ・ボール未設置でも、押した場所からショット可能。<br>
-    ・ボール設置済みなら、そのボール位置からショット。<br>
     ・ショット操作OFF：画面を普通にスクロールできます。<br>
-    ・ボール設置：設置モード中に指を動かし、離して確定。<br>
-    ・固定ON：保存したボール位置からショット。<br>
-    ・角度一時停止：狙いをそのまま保持。<br>
-    ・反射回数は1〜20回。
+    ・角度一時停止：狙いをそのまま保持します。<br>
+    ・反射回数は1〜20回で設定可能です。
   </div>
 </div>
 
 <div class="note">
   壁の位置は固定です。<br>
-  ショット操作をOFFにすると通常スクロールできます。
+  ショット操作OFFなら通常スクロールできます。
 </div>
 
 <script>
@@ -162,8 +158,7 @@ const statusText=document.getElementById("status");
 const angleInfo=document.getElementById("angleInfo");
 
 const shotModeButton=document.getElementById("shotMode");
-const placeBallButton=document.getElementById("placeBall");
-const lockButton=document.getElementById("lock");
+const ballToggleButton=document.getElementById("ballToggle");
 const setBallButton=document.getElementById("setBall");
 const moveButton=document.getElementById("moveBall");
 const pauseButton=document.getElementById("pauseAngle");
@@ -173,8 +168,7 @@ const MIN_DRAG_DISTANCE=12;
 
 let ball={x:354,y:665};
 let hasBallPosition=false;
-
-let ballFixed=false;
+let ballEnabled=false;
 let placementMode=false;
 let movingBall=false;
 let ballDragging=false;
@@ -194,7 +188,7 @@ let trajectory=[];
 let imageURL=null;
 let placementPointerId=null;
 
-/* 保存したボール位置 */
+/* 保存位置を復元 */
 try{
   const saved=localStorage.getItem("monstShotBallPosition");
   if(saved){
@@ -206,7 +200,7 @@ try{
   }
 }catch(e){}
 
-/* 座標 */
+/* 座標変換 */
 function getPoint(e){
   const r=stage.getBoundingClientRect();
   return {
@@ -247,16 +241,20 @@ function updateBall(){
   ballElement.style.left=(ball.x/W*100)+"%";
   ballElement.style.top=(ball.y/H*100)+"%";
 
+  /* OFFなら完全に消す */
   ballElement.style.display=
-    hasBallPosition?"block":"none";
+    ballEnabled&&hasBallPosition?"block":"none";
 
   ballElement.classList.toggle(
     "movable",
-    ballFixed&&movingBall
+    ballEnabled&&movingBall
   );
+
+  setBallButton.disabled=!ballEnabled;
+  moveButton.disabled=!ballEnabled||!hasBallPosition;
 }
 
-/* ショット操作モード */
+/* ショットモード */
 function setShotMode(value){
   shotMode=value;
   stage.classList.toggle("shot-mode",shotMode);
@@ -276,6 +274,170 @@ shotModeButton.addEventListener("click",()=>{
   setShotMode(!shotMode);
 });
 
+/* ボールON/OFF */
+function setBallEnabled(value){
+  ballEnabled=value;
+  placementMode=false;
+  movingBall=false;
+  stage.classList.remove("placement-mode");
+
+  ballToggleButton.textContent=
+    ballEnabled?"ボール ON":"ボール OFF";
+
+  ballToggleButton.classList.toggle("active",ballEnabled);
+
+  moveButton.textContent="ボールを移動";
+  moveButton.classList.remove("active");
+
+  if(ballEnabled){
+    if(!hasBallPosition){
+      startPlacement();
+      statusText.textContent=
+        "指を動かしてボール位置を決めてください";
+    }else{
+      statusText.textContent=
+        "ボールON。黄色いボールが表示されました";
+    }
+  }else{
+    statusText.textContent=
+      "ボールOFF。ボールなしでショットできます";
+  }
+
+  updateBall();
+  render();
+}
+
+ballToggleButton.addEventListener("click",()=>{
+  setBallEnabled(!ballEnabled);
+});
+
+/* ボール設置 */
+function startPlacement(){
+  if(!ballEnabled)return;
+
+  placementMode=true;
+  movingBall=false;
+  dragging=false;
+
+  setShotMode(false);
+  stage.classList.add("placement-mode");
+
+  setBallButton.classList.add("active");
+
+  statusText.textContent=
+    "画面を押したまま動かして、離した場所にボールを置いてください";
+
+  updateBall();
+}
+
+function finishPlacement(){
+  if(!placementMode)return;
+
+  placementMode=false;
+  placementPointerId=null;
+  stage.classList.remove("placement-mode");
+  setBallButton.classList.remove("active");
+
+  hasBallPosition=true;
+  saveBall();
+  updateBall();
+  render();
+
+  statusText.textContent="ボールを設置しました！";
+}
+
+setBallButton.addEventListener("click",()=>{
+  startPlacement();
+});
+
+/* 設置中のスワイプ */
+stage.addEventListener("pointerdown",e=>{
+  if(!placementMode)return;
+  if(e.target===ballElement)return;
+
+  e.preventDefault();
+
+  placementPointerId=e.pointerId;
+  ball=clampBall(getPoint(e));
+
+  try{
+    stage.setPointerCapture(e.pointerId);
+  }catch(err){}
+
+  updateBall();
+  render();
+});
+
+stage.addEventListener("pointermove",e=>{
+  if(!placementMode||e.pointerId!==placementPointerId)return;
+
+  e.preventDefault();
+  ball=clampBall(getPoint(e));
+
+  updateBall();
+  render();
+});
+
+stage.addEventListener("pointerup",e=>{
+  if(!placementMode||e.pointerId!==placementPointerId)return;
+  finishPlacement();
+});
+
+stage.addEventListener("pointercancel",e=>{
+  if(!placementMode||e.pointerId!==placementPointerId)return;
+  finishPlacement();
+});
+
+/* ボール移動モード */
+moveButton.addEventListener("click",()=>{
+  if(!ballEnabled||!hasBallPosition)return;
+
+  movingBall=!movingBall;
+
+  moveButton.classList.toggle("active",movingBall);
+  moveButton.textContent=
+    movingBall?"移動を終了":"ボールを移動";
+
+  statusText.textContent=movingBall?
+    "黄色いボールをスワイプして移動！":
+    "ボール位置を保存しました";
+
+  updateBall();
+});
+
+/* 黄色いボールを直接ドラッグ */
+ballElement.addEventListener("pointerdown",e=>{
+  if(!ballEnabled||!movingBall)return;
+
+  e.preventDefault();
+  e.stopPropagation();
+
+  ballDragging=true;
+  ballElement.setPointerCapture(e.pointerId);
+});
+
+ballElement.addEventListener("pointermove",e=>{
+  if(!ballDragging)return;
+
+  e.preventDefault();
+
+  ball=clampBall(getPoint(e));
+  updateBall();
+  render();
+});
+
+function finishBallMove(){
+  if(!ballDragging)return;
+
+  ballDragging=false;
+  saveBall();
+
+  statusText.textContent="ボール位置を保存しました";
+}
+
+ballElement.addEventListener("pointerup",finishBallMove);
+ballElement.addEventListener("pointercancel",finishBallMove);
+
 /* プレイ領域 */
 function updatePlayArea(){
   playArea.style.left=(WALL.left/W*100)+"%";
@@ -286,7 +448,7 @@ function updatePlayArea(){
     ((WALL.bottom-WALL.top)/H*100)+"%";
 }
 
-/* 壁 */
+/* 壁表示 */
 function drawWalls(){
   ctx.save();
   ctx.strokeStyle="rgba(0,255,120,.9)";
@@ -320,7 +482,7 @@ function drawArrow(a,b){
   ctx.restore();
 }
 
-/* 青い軌道 */
+/* 軌道 */
 function drawTrajectory(points){
   if(!points||points.length<2)return;
 
@@ -344,6 +506,7 @@ function drawTrajectory(points){
 
   for(let i=1;i<points.length-1;i++){
     const p=points[i];
+
     ctx.save();
     ctx.fillStyle="#ff8b22";
     ctx.strokeStyle="white";
@@ -358,7 +521,7 @@ function drawTrajectory(points){
   drawArrow(points[0],points[1]);
 }
 
-/* 黄色い引っ張り線 */
+/* 引っ張り線 */
 function drawAim(){
   if(!aimPreview)return;
 
@@ -376,9 +539,9 @@ function drawAim(){
   ctx.restore();
 }
 
-/* 固定位置マーク */
+/* ボール位置の目印 */
 function drawOrigin(){
-  if(!ballFixed||!hasBallPosition)return;
+  if(!ballEnabled||!hasBallPosition)return;
 
   ctx.save();
   ctx.strokeStyle="rgba(255,220,30,.75)";
@@ -389,7 +552,7 @@ function drawOrigin(){
   ctx.restore();
 }
 
-/* 描画 */
+/* 全描画 */
 function render(){
   ctx.clearRect(0,0,W,H);
   drawWalls();
@@ -398,7 +561,7 @@ function render(){
   drawAim();
 }
 
-/* 反射計算 */
+/* 反射軌道計算 */
 function calculateTrajectory(origin,dx,dy){
   const len=Math.hypot(dx,dy);
   if(len<0.5)return [origin];
@@ -451,7 +614,7 @@ function calculateTrajectory(origin,dx,dy){
   return points;
 }
 
-/* 角度 */
+/* 角度表示 */
 function updateAngleInfo(dx,dy){
   const angle=
     (Math.atan2(-dy,dx)*180/Math.PI+360)%360;
@@ -474,178 +637,6 @@ function updateTrajectory(){
 
   render();
 }
-
-/* ボール固定 */
-function setBallFixed(value){
-  ballFixed=value;
-  placementMode=false;
-  movingBall=false;
-
-  stage.classList.remove("placement-mode");
-
-  lockButton.textContent=
-    ballFixed?"ボール位置固定 ON":"ボール位置固定 OFF";
-
-  lockButton.classList.toggle("active",ballFixed);
-
-  setBallButton.disabled=!ballFixed;
-  moveButton.disabled=!ballFixed;
-
-  moveButton.textContent="ボールを移動";
-  moveButton.classList.remove("active");
-
-  if(ballFixed&&!hasBallPosition){
-    startPlacement();
-  }else{
-    statusText.textContent=ballFixed?
-      "固定位置からショットできます":
-      "ボール位置に関係なくショットできます";
-  }
-
-  updateBall();
-  render();
-}
-
-lockButton.addEventListener("click",()=>{
-  setBallFixed(!ballFixed);
-});
-
-/* ボール設置モード */
-function startPlacement(){
-  placementMode=true;
-  movingBall=false;
-  dragging=false;
-
-  setShotMode(false);
-  stage.classList.add("placement-mode");
-
-  placeBallButton.classList.add("active");
-
-  statusText.textContent=
-    "画面を押したまま動かして、ボール位置を決めてください";
-
-  if(ballFixed){
-    lockButton.classList.add("active");
-  }
-
-  updateBall();
-}
-
-function finishPlacement(){
-  if(!placementMode)return;
-
-  placementMode=false;
-  placementPointerId=null;
-  stage.classList.remove("placement-mode");
-  placeBallButton.classList.remove("active");
-
-  hasBallPosition=true;
-  saveBall();
-  updateBall();
-  render();
-
-  statusText.textContent="ボール位置を設置しました！";
-}
-
-placeBallButton.addEventListener("click",()=>{
-  startPlacement();
-});
-
-/* 設置中のスワイプ */
-stage.addEventListener("pointerdown",e=>{
-  if(!placementMode)return;
-  if(e.target===ballElement)return;
-
-  e.preventDefault();
-
-  placementPointerId=e.pointerId;
-
-  const p=clampBall(getPoint(e));
-  ball={...p};
-
-  try{
-    stage.setPointerCapture(e.pointerId);
-  }catch(err){}
-
-  updateBall();
-  render();
-});
-
-stage.addEventListener("pointermove",e=>{
-  if(!placementMode||e.pointerId!==placementPointerId)return;
-
-  e.preventDefault();
-
-  ball=clampBall(getPoint(e));
-  updateBall();
-  render();
-});
-
-stage.addEventListener("pointerup",e=>{
-  if(!placementMode||e.pointerId!==placementPointerId)return;
-  finishPlacement();
-});
-
-stage.addEventListener("pointercancel",e=>{
-  if(!placementMode||e.pointerId!==placementPointerId)return;
-  finishPlacement();
-});
-
-/* 位置再設定 */
-setBallButton.addEventListener("click",()=>{
-  if(!ballFixed)return;
-  startPlacement();
-});
-
-/* ボール移動モード */
-moveButton.addEventListener("click",()=>{
-  if(!ballFixed||!hasBallPosition)return;
-
-  movingBall=!movingBall;
-
-  moveButton.classList.toggle("active",movingBall);
-  moveButton.textContent=
-    movingBall?"移動を終了":"ボールを移動";
-
-  statusText.textContent=movingBall?
-    "黄色いボールをドラッグして移動！":
-    "固定位置からショットできます";
-
-  updateBall();
-});
-
-/* 黄色いボールの移動 */
-ballElement.addEventListener("pointerdown",e=>{
-  if(!ballFixed||!movingBall)return;
-
-  e.preventDefault();
-  e.stopPropagation();
-
-  ballDragging=true;
-  ballElement.setPointerCapture(e.pointerId);
-});
-
-ballElement.addEventListener("pointermove",e=>{
-  if(!ballDragging)return;
-
-  e.preventDefault();
-
-  ball=clampBall(getPoint(e));
-  updateBall();
-  render();
-});
-
-function finishBallMove(){
-  if(!ballDragging)return;
-
-  ballDragging=false;
-  saveBall();
-
-  statusText.textContent="ボール位置を変更しました";
-}
-
-ballElement.addEventListener("pointerup",finishBallMove);
-ballElement.addEventListener("pointercancel",finishBallMove);
 
 /* 角度ロック */
 pauseButton.addEventListener("click",()=>{
@@ -672,26 +663,17 @@ playArea.addEventListener("pointerdown",e=>{
 
   e.preventDefault();
 
-  /*
-   * 固定ON：保存したボール位置
-   * 固定OFFで設置済み：設置したボール位置
-   * 未設置：指を置いた場所
-   */
-  if(ballFixed){
-    if(!hasBallPosition)return;
-    shotOrigin={x:ball.x,y:ball.y};
-  }else if(hasBallPosition){
+  /* ボールONなら設置位置、OFFなら指の位置 */
+  if(ballEnabled&&hasBallPosition){
     shotOrigin={x:ball.x,y:ball.y};
   }else{
     shotOrigin={x:p.x,y:p.y};
   }
 
   current={x:p.x,y:p.y};
-
   dragging=true;
   pointerId=e.pointerId;
   shotMovedEnough=false;
-
   aimPreview=null;
 
   try{
@@ -699,7 +681,7 @@ playArea.addEventListener("pointerdown",e=>{
   }catch(err){}
 });
 
-/* 滑らかな狙い操作 */
+/* ショット中 */
 playArea.addEventListener("pointermove",e=>{
   if(!dragging||e.pointerId!==pointerId)return;
 
@@ -773,7 +755,7 @@ function finishShot(e){
 playArea.addEventListener("pointerup",finishShot);
 playArea.addEventListener("pointercancel",finishShot);
 
-/* 反射回数 */
+/* 反射回数変更 */
 countInput.addEventListener("change",()=>{
   countInput.value=getCount();
 
